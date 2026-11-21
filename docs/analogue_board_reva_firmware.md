@@ -186,7 +186,7 @@ a copy kept in the repo; open it in a browser.
 | Panel | Board channel | Firmware |
 |---|---|---|
 | gate1, gate2, gate3 | CV4, CV6, CV1 | DAC8568 ch 3, 5, 0; switches P03, P05, P00 |
-| pitch1, pitch2, pitch3 | CV5, CV2, CV3 | DAC8568 ch 4, 1, 2; switches P04, P01, P02 |
+| pitch1, pitch2, pitch3 | CV2, CV5, CV3 | DAC8568 ch 1, 4, 2; switches P01, P04, P02. pitch1 and pitch2 as found on the deck (2026-11-21), the other way round from the plan |
 | clk, drum1, drum2, rst | GOUT1, GOUT3, GOUT2, GOUT4 | 595 word bits 0, 2, 1, 3. The panel prints DRM1 and DRM2; the bring-up record calls drum2 "drum3" |
 | audio in L, audio in R | AIN2, AIN1 | I2S **right**, I2S **left**: the panel's L and R are swapped |
 | audio out L, audio out R | AOUT1, AOUT2 | I2S left, I2S right |
