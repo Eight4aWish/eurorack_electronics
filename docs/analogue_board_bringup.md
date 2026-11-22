@@ -231,10 +231,10 @@ column and row on the map). A jack's tip is on its cell's pad A.
 | JPS3 | encoder common | B | REF, the top-left one beside POT1 (LO 5) | 8 mm |
 | JPS3 | encoder B | C | GIN1 (LI 3) | 5 mm |
 | JPS4 | gate1 | A | CV4 (R 1) | 15 mm |
-| JPS5 | pitch1 | A | CV2 (LI 1), as found 2026-11-21 | planned CV5 (LO 2), 6 mm |
+| JPS5 | pitch1 | A | CV5 (LO 2) | 6 mm |
 | JPS6 | clk | A | GOUT1 (LO 6) | 4 mm |
 | JPS7 | gate2 | A | CV6 (RS 13) | 10 mm |
-| JPS8 | pitch2 | A | CV5 (LO 2), as found 2026-11-21 | planned CV2 (LI 1), 60 mm, across |
+| JPS8 | pitch2 | A | CV2 (LI 1) | 60 mm, across |
 | JPS9 | drum1 | A | GOUT3 (R 8) | 44 mm, across |
 | JPS10 | gate3 | A | CV1 (LO 1) | 68 mm, across |
 | JPS11 | pitch3 | A | CV3 (LO 21) | 4 mm |
@@ -247,9 +247,7 @@ column and row on the map). A jack's tip is on its cell's pad A.
 | JPS17 | MIDI in ring | B | MI_R (LO 33) | 8 mm |
 | JPS18 | audio out R | A | AOUT2 (RS 14) | 75 mm, across |
 
-Channel names are only firmware labels, so CV4 being gate1 is fine. That held on 2026-11-21, when
-pitch1 and pitch2 turned out to be the other way round from the plan: Boy's firmware map was changed
-to follow the deck (the log below), and the wiring map still draws the plan. The six long wires come from
+Channel names are only firmware labels, so CV4 being gate1 is fine. The six long wires come from
 Rev A putting the audio holes at the top of the board and the panel putting audio at the bottom.
 
 **Wire it in batches, and test each before the next** (David, 2026-10-31: wiring mistakes creep in
@@ -261,7 +259,7 @@ hole beeps to a GND hole (SW6 beeps only while the encoder is pressed).
 | 0. Deck ground | JPS2 C → GND below SW7 | continuity, any jack sleeve to the board's GND (done 2026-10-31) |
 | 1. Encoder | JPS3 A → GIN3, B → REF, C → GIN1; JPS2 B → SW6 | block 8: turning slowly steps GIN1 and GIN3 in turn. Then flash the current program and run block 12 (passed 2026-10-31) |
 | 2. Gate outs | JPS6 → GOUT1, JPS9 → GOUT3, JPS12 → GOUT2, JPS14 → GOUT4 | block 7, meter on each jack's tip pad (passed 2026-10-31) |
-| 3. CV outs | JPS4 → CV4, JPS5 → CV5, JPS7 → CV6, JPS8 → CV2, JPS10 → CV1, JPS11 → CV3 (as planned; JPS5 and JPS8 found the other way round, 2026-11-21) | block 5 (nothing patched), then `c N V` holds jack N's voltage for the meter (passed 2026-10-31) |
+| 3. CV outs | JPS4 → CV4, JPS5 → CV5, JPS7 → CV6, JPS8 → CV2, JPS10 → CV1, JPS11 → CV3 | block 5 (nothing patched), then `c N V` holds jack N's voltage for the meter (passed 2026-10-31) |
 | 4. Audio | JPS13 → AIN2, JPS16 → AIN1, JPS15 → AOUT1, JPS18 → AOUT2 | block 10: sine out, then patch the outs into the ins (passed 2026-11-01) |
 | 5. MIDI in | JPS17 A → MI_T, B → MI_R | block 13: its loop test fails (no MIDI out on Boy); play notes in and watch the bytes (passed 2026-11-01) |
 | 6. Screen | JPS1 A → SDA, B → SCL, C → 3V3D | block 1: the screen's address joins 0x20 and 0x50; block 14 draws on it (passed 2026-11-01) |
@@ -313,3 +311,4 @@ pads, hence the link to JPS2.
 | 2026-11-01 | 8 | Batch 6, the screen, passes. Block 1 finds it at 0x3C beside 0x20 and 0x50. A new block 14 draws every pixel, then a border and a square. It was first written for a 128x64 screen (the spec's table said so), and the border's top line went missing. A row shift looked like a dead top row, and was logged as one. In fact the screen is Boy's 128x32 (its firmware: Adafruit_SSD1306 at 128 x 32), and a 32-row screen driven as 64 rows shows only every other row. With block 14 set up as the library does for 128x32 (32 rows, sequential COM pins), the whole border shows. `14 64` and `14 sh` cover a 128x64 and an SH1106 | | |
 | 2026-11-01 | 8 | Batch 5, MIDI in, passes: every batch is now in and tested. A Befaco TRS-to-DIN cable, red (Type A; their grey is Type B), from a Proton passing MIDI through on channel 1. Block 13 over 30 s: the loop test fails as expected (no MIDI out on Boy); then 15 note-on/note-off pairs (90 3C 64, 80 3C 40), every one complete, and 1,439 clock bytes (F8, 120 BPM), with nothing garbled | | |
 | 2026-11-21 | 8 | pitch1 and pitch2 are the other way round from the plan: pitch1's jack carries CV2 and pitch2's CV5. Found by David: on Boy's Move, MIDI ch 1 played from the pitch2 jack and ch 2 from pitch1, with every gate right; and CALIBRATE's +4 V on CV5 appeared at pitch2's jack, with no MIDI involved. Batch 3's check proved each CV out worked, not which panel jack each one reaches. The calibration is unaffected: its table and its ADC readback are per DAC channel | Boy's firmware map now follows the deck (`board::Cv`: PITCH1 = ch 1, PITCH2 = ch 4); the wire list above records both | Check each jack by its panel name, from the app that drives it |
+| 2026-11-22 | 8 | **The 2026-11-21 entry above was wrong: the deck is as planned**, pitch1 on CV5 and pitch2 on CV2. With Boy's map swapped to match it, MIDI ch 1's pitch came out of the pitch2 jack while its gate came out of gate1, the same voice; so the swap was the error, and David had to patch gate1 with pitch2. The ch 1 / ch 2 crossing behind the first report came from the Move, which David found sending its first two tracks on each other's channels some of the time (Boy's screen showed his "ch 1" arriving as voice 2). The map is back to this table (eurorack_modules `board::Cv`) | Boy reflashed with the original map | Judge a jack mapping by a voice's gate and pitch together: a crossed source moves both, a crossed jack only one |
