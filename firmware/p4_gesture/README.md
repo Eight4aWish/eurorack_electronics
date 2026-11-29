@@ -73,6 +73,25 @@ proper session:
   colour correction always on (Espressif's default turns it off below an average luma of 28), grey-world white
   balance (the default has none), saturation 140. David: "the hand tracking is significantly better albeit the
   colours on the screen are only a fraction better". Still flat on screen; the OV5647 default also has no gain control.
+- **Colour, tried and ruled out 2026-11-29.** One flash carried three IPA files, switched live with BTN1, using
+  `esp_video_isp_pipeline_set_ipa_config()`. David's verdict: "basically all three are bad". The file above is the
+  least bad, and it has the best tracking, so it stays.
+  - **Not the black level.** With the lens capped, the file above shows black, not grey. Espressif's OV5647 file has
+    no `acc.blc`. Waveshare's and Pi's tuning subtract 1024 in 16-bit units, which is 4 in the P4's 8-bit BLC units:
+    Espressif's other sensors whose black is 64 in 10-bit, such as the IMX500 and OV9281, get 15–16. Adding that
+    changed nothing worth keeping.
+  - **Not Waveshare's colour calibration, as ported.** Waveshare publishes a libcamera file for this camera
+    (`rpi_b_tuning.json` on its RPi Camera (B) wiki): black level 1024, and five CCMs from 2600 to 9900 K.
+    - **What was ported:** those CCMs (`ccm.model` 1), plus the white-balance curve as `awb` model 2 reference points
+      and zones, with the sensor's own white balance switched off.
+    - **The result:** it came out pink, and the white balance never exported a colour temperature (`ct`).
+    - **Unexplained,** so it needs the AWB statistics logged before another try. The library's model-2 messages are
+      at debug level.
+  - **A fact found on the way:** with Espressif's driver, the OV5647's own white balance is on (0x5001 reads `01`).
+    Espressif's driver never writes it; Linux's ov5647 driver writes it from `V4L2_CID_AUTO_WHITE_BALANCE`, default off.
+  - **A different camera** was looked into the same night. The SC2336 has Espressif's full tuning and Waveshare names
+    it for this board. But Espressif's module comes only in the ESP32-P4-Function-EV-Board kit, the AliExpress ones
+    don't state their pinout, and it's fixed focus.
 - **Smaller hands:** detection is less reliable for a player with smaller hands. In order:
   1. stand at about 2 m;
   2. lower the detector's score threshold from 0.25 to about 0.15;
