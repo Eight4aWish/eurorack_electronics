@@ -1,7 +1,15 @@
 # p4_gesture: Health's first gesture program
 
-The camera shows on the TLQ-SCREEN, as in [`p4_camera_screen`](../p4_camera_screen), and Espressif's hand detector
-(esp-dl) looks at the same square picture. The player stands in the middle, about 2.5 m away. Each half of the
+The camera shows on the TLQ-SCREEN, as in [`p4_camera_screen`](../p4_camera_screen), or on the USB capture card
+(since 2026-11-29, when the TLQ-SCREEN went back to Tiliqua), and Espressif's hand detector (esp-dl) looks at the same
+square picture.
+
+**The display mode comes from its EDID.** A 720×720 screen gets the TLQ-SCREEN's exact 720×720p60r2 in DVI, turned a
+quarter, or nothing. Any other display gets the slowest mode it lists of 800×600p60 (VESA, DVI), 640×480p60 or
+1280×720p60, the square upright in the middle. The capture card lists 800×600. The picture still jumps sideways on
+the capture card at 800×600 as it did at 1280×720 (David, 2026-11-29), so it isn't the memory bandwidth of the bigger
+frame; it's unexplained. The next route is USB, not HDMI: the board's MX1.25 4-pin socket is the P4's USB 2.0
+high-speed port, usable as a device (Waveshare), so Health could be a USB webcam. Leave its 5 V pin unconnected. The player stands in the middle, about 2.5 m away. Each half of the
 picture is a vertical fader, and the height of the hand on it sets a CV out.
 
 | Hand | Out (panel) | Range | Patched to (Oneiroi) |
@@ -61,9 +69,10 @@ Without the rack on, the screen still runs, but there's no CV out.
 
 **Status (2026-11-19): a proof of concept**, good enough for the Boy/Health video (David). These are left for a
 proper session:
-- **Colour:** the picture is near greyscale under room light (see the bench notes). Try more light on the player
-  first. The fix is Health's own IPA tuning file (`CONFIG_CAMERA_OV5647_CUSTOMIZED_IPA_JSON_CONFIGURATION_FILE`):
-  colour correction kept on in dim light, a white-balance section, and a little more saturation.
+- **Colour, done 2026-11-29:** Health's own IPA tuning file, `camera/ov5647_health.json` (in `sdkconfig.defaults`):
+  colour correction always on (Espressif's default turns it off below an average luma of 28), grey-world white
+  balance (the default has none), saturation 140. David: "the hand tracking is significantly better albeit the
+  colours on the screen are only a fraction better". Still flat on screen; the OV5647 default also has no gain control.
 - **Smaller hands:** detection is less reliable for a player with smaller hands. In order:
   1. stand at about 2 m;
   2. lower the detector's score threshold from 0.25 to about 0.15;

@@ -1,7 +1,8 @@
 /*
  * Health's first gesture program (ESP-IDF 5.5.4, Waveshare ESP32-P4-WIFI6 on the analogue board Rev B).
  *
- * The camera shows on the TLQ-SCREEN as in firmware/p4_camera_screen (bring-up step 10), and Espressif's hand
+ * The camera shows on the TLQ-SCREEN as in firmware/p4_camera_screen (bring-up step 10), or, since 2026-11-29, in a
+ * 1280x720p60 frame for the USB capture card (David gave the TLQ-SCREEN back to Tiliqua), and Espressif's hand
  * detector (esp-dl) looks at the same square picture. The player stands in the middle, about 2.5 m away. Each half
  * of the picture is a vertical fader, and the height of the hand on it sets a CV out:
  *
@@ -21,8 +22,14 @@
  * and on again (David, 2026-11-20); the camera, the detector and the CV run on either way. The console prints, every 5 s, detections a
  * second, the model's time, how often each hand was found, and how high each hand went.
  *
- * Pipeline: OV5647 1280x960 -> ISP -> RGB565 -> PPA: the middle 960x960 -> (a) 720x720, a quarter clockwise, to the
- * screen; (b) 320x320, upright, to the detector when it is ready for another picture.
+ * Pipeline: OV5647 1280x960 -> ISP -> RGB565 -> PPA: the middle 960x960 -> (a) 720x720 to the screen, a quarter
+ * clockwise for the TLQ-SCREEN's panel, upright in the middle of the capture card's 1280x720 with black either side;
+ * (b) 320x320, upright, to the detector when it is ready for another picture.
+ *
+ * The mode comes from the display's EDID, read through the bridge: 720x720 means the TLQ-SCREEN, and then only its exact
+ * 720x720p60r2, in DVI, or nothing (apf: use nothing else); any other display gets true CEA 1280x720p60 in HDMI, the
+ * timing the capture card locked to on 2026-10-29 (~/esp/p4_hdmi_test). No EDID, or one that doesn't read back whole:
+ * nothing sent.
  *
  * The analogue board: LDO channel 4 at 3.3 V first (GPIO46-48 are in its bank), then the EEPROM must answer before
  * any other bus starts, then the DAC8568's start-up order (spec §15, requirement 3): every jack switch off, 0 V codes,
@@ -72,23 +79,49 @@ static const char *TAG = "gesture";
 #define I2C_SCL     8
 #define ADDR_EDID   0x50
 
-// Tiliqua's 720x720p60r2, which the TLQ-SCREEN's EDID gives
-#define H_RES       720
-#define V_RES       720
-#define HFP         40
-#define HS          8
-#define HBP         44                      // 812 - 768
-#define VFP         50
-#define VS          16
-#define VBP         16                      // 802 - 786
-#define H_TOTAL     (H_RES + HFP + HS + HBP)
-#define V_TOTAL     (V_RES + VFP + VS + VBP)
-#define PCLK_HZ     39070000
+// The two modes. Tiliqua's 720x720p60r2, which the TLQ-SCREEN's EDID gives; and CEA-861 1280x720p60 (VIC 4) for the
+// capture card. pic_x: where the 720x720 picture sits across the frame; turn: the TLQ-SCREEN's panel is mounted a
+// quarter round, so its picture goes a quarter clockwise.
+typedef struct {
+    const char *name;
+    int h, v, hfp, hs, hbp, vfp, vs, vbp;
+    uint32_t pclk_hz;
+    bool dvi, turn;
+    int vic, aspect, pic_x;
+} disp_mode_t;
+static const disp_mode_t MODE_TLQ = {
+    .name = "720x720p60, DVI, for the TLQ-SCREEN", .h = 720, .v = 720, .hfp = 40, .hs = 8, .hbp = 44, .vfp = 50, .vs = 16,
+    .vbp = 16, .pclk_hz = 39070000, .dvi = true, .turn = true, .vic = 0, .aspect = LT8912B_ASPECT_RATION_NO, .pic_x = 0,
+};
+// For the capture card, the slowest mode it lists that holds a good square: 1280x720p60 (74.25 MHz) glitched on
+// 2026-10-29 and again on 2026-11-29, the DPI DMA short of PSRAM bandwidth beside the camera and the detector, where
+// the TLQ-SCREEN's 39 MHz runs steady. So VESA 800x600p60 (40 MHz) first, then CEA 640x480p60, then 1280x720p60.
+static const disp_mode_t MODE_SVGA = {
+    .name = "800x600p60, DVI, for the capture card", .h = 800, .v = 600, .hfp = 40, .hs = 128, .hbp = 88, .vfp = 1,
+    .vs = 4, .vbp = 23, .pclk_hz = 40000000, .dvi = true, .turn = false, .vic = 0, .aspect = LT8912B_ASPECT_RATION_NO,
+    .pic_x = (800 - 600) / 2,
+};
+static const disp_mode_t MODE_VGA = {
+    .name = "640x480p60, HDMI, for the capture card", .h = 640, .v = 480, .hfp = 16, .hs = 96, .hbp = 48, .vfp = 10,
+    .vs = 2, .vbp = 33, .pclk_hz = 25175000, .dvi = false, .turn = false, .vic = 1, .aspect = LT8912B_ASPECT_RATION_4_3,
+    .pic_x = (640 - 480) / 2,
+};
+static const disp_mode_t MODE_720P = {
+    .name = "1280x720p60, HDMI, for the capture card", .h = 1280, .v = 720, .hfp = 110, .hs = 40, .hbp = 220, .vfp = 5,
+    .vs = 5, .vbp = 20, .pclk_hz = 74250000, .dvi = false, .turn = false, .vic = 4, .aspect = LT8912B_ASPECT_RATION_16_9,
+    .pic_x = (1280 - 720) / 2,
+};
+static const disp_mode_t *mode;
+#define PIC         (mode->v)               // the picture: the camera's middle square, the frame's height across
+#define H_RES       (mode->h)
+#define V_RES       (mode->v)
+#define H_TOTAL     (mode->h + mode->hfp + mode->hs + mode->hbp)
+#define V_TOTAL     (mode->v + mode->vfp + mode->vs + mode->vbp)
 
 #define NUM_FBS     3                       // one shown, one queued, one being filled
 #define CAM_BUFS    2
 #define FB_BYTES    (H_RES * V_RES * 2)     // RGB565
-#define SQUARE      960                     // the camera's middle square, scaled by 0.75 to the screen
+#define SQUARE      960                     // the camera's middle square, scaled by 0.75 to the picture
 #define DET         320                     // ...and by a third for the detectors
 #define BARS_MS     3000
 // SCREEN_DARK=1 (`idf.py -B build_dark -DSCREEN_DARK=1 build flash`): everything runs as usual, but the screen starts
@@ -157,20 +190,22 @@ static spi_device_handle_t spi_conv;
 
 // ============================================================================ the screen (p4_camera_screen)
 
-// the screen's EDID: true only if its preferred timing is 720x720p60r2, to the pixel and the 10 kHz
-static bool screen_is_tlq(i2c_master_bus_handle_t bus)
+// The display's EDID decides the mode. A 720x720 preferred timing is the TLQ-SCREEN: its exact 720x720p60r2, to the
+// pixel and the 10 kHz, or nothing. Any other display that answers with a whole EDID gets 1280x720p60. NULL: nothing sent.
+static const disp_mode_t *choose_mode(i2c_master_bus_handle_t bus)
 {
     i2c_device_config_t c = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = ADDR_EDID, .scl_speed_hz = 100000};
     i2c_master_dev_handle_t d = NULL;
     if (i2c_master_bus_add_device(bus, &c, &d) != ESP_OK) {
-        return false;
+        return NULL;
     }
     uint8_t e[128] = {0}, offset = 0;
     esp_err_t err = i2c_master_transmit_receive(d, &offset, 1, e, sizeof(e), 100);
     i2c_master_bus_rm_device(d);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "no EDID at 0x50: is the screen on the HDMI lead, and the rack on? Nothing sent");
-        return false;
+        ESP_LOGE(TAG, "no EDID at 0x50: is a display on the HDMI lead (the capture card plugged into the Mac), and the "
+                      "rack on? Nothing sent");
+        return NULL;
     }
     static const uint8_t header[8] = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
     uint8_t sum = 0;
@@ -179,7 +214,7 @@ static bool screen_is_tlq(i2c_master_bus_handle_t bus)
     }
     if (memcmp(e, header, 8) != 0 || sum != 0) {
         ESP_LOGE(TAG, "the EDID did not read back whole (header or checksum): nothing sent");
-        return false;
+        return NULL;
     }
     const uint8_t *t = e + 54;  // the preferred timing
     const unsigned clk = t[0] | t[1] << 8;  // 10 kHz units
@@ -188,22 +223,34 @@ static bool screen_is_tlq(i2c_master_bus_handle_t bus)
     const unsigned hfp = t[8] | (t[11] >> 6) << 8, hs = t[9] | ((t[11] >> 4) & 3) << 8;
     const unsigned vfp = (t[10] >> 4) | ((t[11] >> 2) & 3) << 4, vs = (t[10] & 15) | (t[11] & 3) << 4;
     const bool separate = (t[17] & 0x18) == 0x18;
-    h_positive = t[17] & 0x02;
-    v_positive = t[17] & 0x04;
-    const bool ok = clk == PCLK_HZ / 10000 && ha == H_RES && va == V_RES && ha + hb == H_TOTAL && va + vb == V_TOTAL
-                    && hfp == HFP && hs == HS && vfp == VFP && vs == VS && separate;
-    if (!ok) {
-        ESP_LOGE(TAG, "not the TLQ-SCREEN's 720x720p60 (%ux%u, %.2f MHz): nothing sent", ha, va, clk / 100.0);
+    if (ha == 720 && va == 720) {
+        const disp_mode_t *m = &MODE_TLQ;
+        h_positive = t[17] & 0x02;
+        v_positive = t[17] & 0x04;
+        const bool ok = clk == m->pclk_hz / 10000 && ha + hb == (unsigned)(m->h + m->hfp + m->hs + m->hbp)
+                        && va + vb == (unsigned)(m->v + m->vfp + m->vs + m->vbp) && hfp == (unsigned)m->hfp
+                        && hs == (unsigned)m->hs && vfp == (unsigned)m->vfp && vs == (unsigned)m->vs && separate;
+        if (!ok) {
+            ESP_LOGE(TAG, "a 720x720 display, but not the TLQ-SCREEN's 720x720p60 (%.2f MHz): nothing sent", clk / 100.0);
+            return NULL;
+        }
+        return m;
     }
-    return ok;
+    // the modes it lists: established timings I, byte 35: bit 0 800x600@60, bit 5 640x480@60
+    const bool svga = e[35] & 0x01, vga = e[35] & 0x20;
+    const disp_mode_t *m = svga ? &MODE_SVGA : vga ? &MODE_VGA : &MODE_720P;
+    ESP_LOGI(TAG, "display's preferred timing %ux%u at %.2f MHz; it lists 800x600@60 %s, 640x480@60 %s: sending it %s",
+             ha, va, clk / 100.0, svga ? "yes" : "no", vga ? "yes" : "no", m->name);
+    h_positive = v_positive = m != &MODE_VGA;  // 800x600 and CEA 720p: both syncs positive; CEA 640x480: both negative
+    return m;
 }
 
-// LT8912B at 720x720p60r2 in DVI mode; the DSI host reads RGB565 frame buffers and sends RGB888
+// The LT8912B in the chosen mode; the DSI host reads RGB565 frame buffers and sends RGB888
 static esp_err_t screen_start(i2c_master_bus_handle_t bus)
 {
     periph_rtc_apll_acquire();
     uint32_t apll_hz = 0;
-    ESP_RETURN_ON_ERROR(periph_rtc_apll_freq_set(PCLK_HZ, &apll_hz), TAG, "APLL");
+    ESP_RETURN_ON_ERROR(periph_rtc_apll_freq_set(mode->pclk_hz, &apll_hz), TAG, "APLL");
 
     esp_lcd_dsi_bus_handle_t dsi = NULL;
     esp_lcd_dsi_bus_config_t dsi_cfg = LT8912B_PANEL_BUS_DSI_2CH_CONFIG();  // 2 lanes at 960 Mbps
@@ -218,26 +265,26 @@ static esp_err_t screen_start(i2c_master_bus_handle_t bus)
 
     esp_lcd_dpi_panel_config_t dpi_cfg = {
         .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_APLL,
-        .dpi_clock_freq_mhz = PCLK_HZ / 1e6f,
+        .dpi_clock_freq_mhz = mode->pclk_hz / 1e6f,
         .virtual_channel = 0,
         .in_color_format = LCD_COLOR_FMT_RGB565,
         .out_color_format = LCD_COLOR_FMT_RGB888,
         .num_fbs = NUM_FBS,
         .video_timing = {
             .h_size = H_RES, .v_size = V_RES,
-            .hsync_front_porch = HFP, .hsync_pulse_width = HS, .hsync_back_porch = HBP,
-            .vsync_front_porch = VFP, .vsync_pulse_width = VS, .vsync_back_porch = VBP,
+            .hsync_front_porch = mode->hfp, .hsync_pulse_width = mode->hs, .hsync_back_porch = mode->hbp,
+            .vsync_front_porch = mode->vfp, .vsync_pulse_width = mode->vs, .vsync_back_porch = mode->vbp,
         },
         .flags.disable_lp = true,
     };
     lt8912b_vendor_config_t vendor = {
         .video_timing = {
-            .hfp = HFP, .hs = HS, .hbp = HBP, .hact = H_RES, .htotal = H_TOTAL,
-            .vfp = VFP, .vs = VS, .vbp = VBP, .vact = V_RES, .vtotal = V_TOTAL,
+            .hfp = mode->hfp, .hs = mode->hs, .hbp = mode->hbp, .hact = H_RES, .htotal = H_TOTAL,
+            .vfp = mode->vfp, .vs = mode->vs, .vbp = mode->vbp, .vact = V_RES, .vtotal = V_TOTAL,
             .h_polarity = h_positive, .v_polarity = v_positive,
-            .vic = 0,  // not a CEA mode; DVI sends no infoframe anyway
-            .aspect_ratio = LT8912B_ASPECT_RATION_NO,
-            .pclk_mhz = 39,  // the driver takes whole MHz; it only seeds the bridge's DDS
+            .vic = mode->vic,  // 0 for the TLQ-SCREEN: not a CEA mode, and DVI sends no infoframe anyway
+            .aspect_ratio = mode->aspect,
+            .pclk_mhz = mode->pclk_hz / 1000000,  // the driver takes whole MHz; it only seeds the bridge's DDS
         },
         .mipi_config = {.dsi_bus = dsi, .dpi_config = &dpi_cfg, .lane_num = 2},
     };
@@ -250,9 +297,12 @@ static esp_err_t screen_start(i2c_master_bus_handle_t bus)
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_lt8912b(&io, &dev_cfg, &panel), TAG, "bridge panel");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(panel), TAG, "bridge reset");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel), TAG, "bridge init");
-    // the driver sets HDMI mode (0xB2 = 0x01); the TLQ-SCREEN is a DVI receiver (a TFP401) and Tiliqua sends DVI
-    const uint8_t dvi = 0x00;
-    ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io.main, 0xB2, &dvi, 1), TAG, "DVI mode");
+    // the driver sets HDMI mode (0xB2 = 0x01), right for the capture card; the TLQ-SCREEN is a DVI receiver (a TFP401)
+    // and Tiliqua sends DVI
+    if (mode->dvi) {
+        const uint8_t dvi = 0x00;
+        ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io.main, 0xB2, &dvi, 1), TAG, "DVI mode");
+    }
     return esp_lcd_dpi_panel_get_frame_buffer(panel, NUM_FBS, &fbs[0], &fbs[1], &fbs[2]);
 }
 
@@ -359,11 +409,17 @@ static inline void put(uint16_t *fb, int x, int y, uint16_t c)
     }
 }
 
-// a point in the detectors' picture to the frame buffer: scaled to 720, then the PPA's quarter turn clockwise
+// a point in the detectors' picture to the frame buffer: scaled to the 720 picture, then, for the TLQ-SCREEN, the
+// PPA's quarter turn clockwise; across the frame by the mode's pic_x
 static void to_screen(int u, int v, int *x, int *y)
 {
-    *x = H_RES - 1 - v * H_RES / DET;
-    *y = u * V_RES / DET;
+    if (mode->turn) {
+        *x = mode->pic_x + PIC - 1 - v * PIC / DET;
+        *y = u * PIC / DET;
+    } else {
+        *x = mode->pic_x + u * PIC / DET;
+        *y = v * PIC / DET;
+    }
 }
 
 static void draw_box(uint16_t *fb, const box_t *b, uint16_t c)
@@ -454,10 +510,12 @@ static void camera_task(void *arg)
             },
             .out = {
                 .buffer = fbs[next], .buffer_size = FB_BYTES, .pic_w = H_RES, .pic_h = V_RES,
+                .block_offset_x = mode->pic_x,  // the rest of the frame stays black
                 .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
             },
-            .rotation_angle = PPA_SRM_ROTATION_ANGLE_270,  // the PPA turns anticlockwise: 270 is a quarter clockwise
-            .scale_x = (float)H_RES / SQUARE, .scale_y = (float)V_RES / SQUARE,
+            // the PPA turns anticlockwise: 270 is a quarter clockwise, for the TLQ-SCREEN's panel
+            .rotation_angle = mode->turn ? PPA_SRM_ROTATION_ANGLE_270 : PPA_SRM_ROTATION_ANGLE_0,
+            .scale_x = (float)PIC / SQUARE, .scale_y = (float)PIC / SQUARE,
             .mode = PPA_TRANS_MODE_BLOCKING,
         };
         esp_err_t err = ppa_do_scale_rotate_mirror(ppa, &srm);
@@ -467,6 +525,7 @@ static void camera_task(void *arg)
             srm.out.buffer_size = det_bytes;
             srm.out.pic_w = DET;
             srm.out.pic_h = DET;
+            srm.out.block_offset_x = 0;
             srm.rotation_angle = PPA_SRM_ROTATION_ANGLE_0;
             srm.scale_x = srm.scale_y = (float)DET / SQUARE;
             if (ppa_do_scale_rotate_mirror(ppa, &srm) == ESP_OK) {
@@ -757,7 +816,8 @@ void app_main(void)
         ESP_LOGE(TAG, "LT8912B not found: check the display ribbon. Nothing sent");
         return;
     }
-    if (!screen_is_tlq(bus)) {
+    mode = choose_mode(bus);
+    if (!mode) {
         return;
     }
     if (screen_start(bus) != ESP_OK) {
@@ -768,7 +828,7 @@ void app_main(void)
         screen_output(false);  // SCREEN_DARK: starts dark; the camera and detector run, and MENU turns it on
     } else {
         esp_lcd_dpi_panel_set_pattern(panel, MIPI_DSI_PATTERN_BAR_VERTICAL);
-        ESP_LOGI(TAG, "screen running at 720x720p60, DVI: colour bars for %d s", BARS_MS / 1000);
+        ESP_LOGI(TAG, "screen running at %s: colour bars for %d s", mode->name, BARS_MS / 1000);
         vTaskDelay(pdMS_TO_TICKS(BARS_MS));
     }
     if (board_ready) {
