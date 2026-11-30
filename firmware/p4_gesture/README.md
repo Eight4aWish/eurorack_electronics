@@ -6,11 +6,23 @@ square picture.
 
 **The display mode comes from its EDID.** A 720×720 screen gets the TLQ-SCREEN's exact 720×720p60r2 in DVI, turned a
 quarter, or nothing. Any other display gets the slowest mode it lists of 800×600p60 (VESA, DVI), 640×480p60 or
-1280×720p60, the square upright in the middle. The capture card lists 800×600. The picture still jumps sideways on
-the capture card at 800×600 as it did at 1280×720 (David, 2026-11-29), so it isn't the memory bandwidth of the bigger
-frame. The fader view (below) tests whether it's the PSRAM traffic of the camera picture. The other route is USB, not
-HDMI: the board's MX1.25 4-pin socket is the P4's USB 2.0 high-speed port, usable as a device (Waveshare), so Health
-could be a USB webcam. Leave its 5 V pin unconnected.
+1280×720p60, the square upright in the middle. The capture card lists 800×600.
+
+**The capture card's jumps aren't memory; they're the link** (David, 2026-11-29 and 30):
+- **The evidence:**
+  - The picture jumps sideways on the capture card at 800×600 just as at 1280×720.
+  - It still jumps in the fader view, which sends no camera picture to the screen.
+  - It never jumped on the TLQ-SCREEN with this program running, although the pixel rate (39.07 MHz against 40 MHz)
+    and so the screen's PSRAM load were much the same.
+  - Tiliqua drives the same card smoothly at 1280×720.
+- **So the fault is the LT8912B's output against this card** (an MS2109), which Tiliqua's signal and the TLQ-SCREEN's
+  TFP401 don't show. One candidate is the bridge's pixel clock, which its DDS regenerates from the DSI stream; that's
+  untested.
+- **The route around it is USB, not HDMI:** the board's MX1.25 4-pin socket is the P4's USB 2.0 high-speed port,
+  usable as a device (Waveshare), so Health could be a USB webcam with no bridge or capture card. Leave its 5 V pin
+  unconnected.
+- **An untried check:** the 3 s of colour bars at start come from the DSI pattern generator, with no frame buffer. If
+  they jump too, that settles it as the link.
 
 **No display, no screen:** with no bridge, no EDID, or a screen side that fails to start, nothing is sent to a display
 and the camera, detector and CV run on (David, 2026-11-29: the screen is a development aid). The capture card answers

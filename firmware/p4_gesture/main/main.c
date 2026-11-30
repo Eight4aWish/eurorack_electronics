@@ -115,9 +115,10 @@ static const disp_mode_t MODE_TLQ = {
     .name = "720x720p60, DVI, for the TLQ-SCREEN", .h = 720, .v = 720, .hfp = 40, .hs = 8, .hbp = 44, .vfp = 50, .vs = 16,
     .vbp = 16, .pclk_hz = 39070000, .dvi = true, .turn = true, .vic = 0, .aspect = LT8912B_ASPECT_RATION_NO, .pic_x = 0,
 };
-// For the capture card, the slowest mode it lists that holds a good square: 1280x720p60 (74.25 MHz) glitched on
-// 2026-10-29 and again on 2026-11-29, the DPI DMA short of PSRAM bandwidth beside the camera and the detector, where
-// the TLQ-SCREEN's 39 MHz runs steady. So VESA 800x600p60 (40 MHz) first, then CEA 640x480p60, then 1280x720p60.
+// For the capture card, the slowest mode it lists that holds a good square: VESA 800x600p60 (40 MHz) first, then CEA
+// 640x480p60, then 1280x720p60. The picture jumps sideways on the capture card in every mode tried, but not on the
+// TLQ-SCREEN at much the same pixel rate, nor in the fader view (no camera picture), so it isn't PSRAM bandwidth: it's
+// the bridge's output against this card (README).
 static const disp_mode_t MODE_SVGA = {
     .name = "800x600p60, DVI, for the capture card", .h = 800, .v = 600, .hfp = 40, .hs = 128, .hbp = 88, .vfp = 1,
     .vs = 4, .vbp = 23, .pclk_hz = 40000000, .dvi = true, .turn = false, .vic = 0, .aspect = LT8912B_ASPECT_RATION_NO,
