@@ -31,30 +31,29 @@ quarter, or nothing. Any other display gets the slowest mode it lists of 800×60
 and the camera, detector and CV run on (David, 2026-11-29: the screen is a development aid). The capture card answers
 its EDID only while it has power, so with the Mac mini asleep Health starts without a screen; restart it to look again.
 
-**Five lanes across, the middle one ignored.** The player stands in the middle, about 2.5 m away. The picture is five
-vertical lanes, a fifth of its width each: about 22 cm at 2.5 m.
-- **Lanes 1 and 2** are the left hand's, and **4 and 5** the right hand's. The hand's height in whichever lane it's in
-  sets that lane's CV.
-- **Lane 3, the middle,** is where the head and body are. Anything found there is ignored, and the console counts how
-  often.
-- **History:** two lanes per hand came first (David, 2026-11-29), then four quarters. The middle lane was added on
-  2026-11-30: "hands out to the side work better than those over the head/body". David has also made the background
-  plainer, and with that all four lanes work.
+**Four faders across** (David, 2026-11-29: two lanes per hand). The player stands in the middle, about 2.5 m away. The
+picture is four vertical strips, a quarter of its width each (about 28 cm at 2.5 m). The middle divides the hands: the
+left hand plays strips 1 and 2, the right hand 3 and 4, and the height of the hand in whichever strip it's in sets that
+strip's CV. With a plainer background, all four strips work (David, 2026-11-30).
 
-| Lane | Strip | Out (panel) | Range | Patched to (Oneiroi) |
-|---|---|---|---|---|
-| 1 (left hand) | 1 | CV1 (X1) | 0–10 V | supersaw volume jack: the fader sets the ceiling |
-| 2 (left hand) | 2 | CV5 (Y1) | 0–10 V | free |
-| 3 (middle) | – | – | – | ignored |
-| 4 (right hand) | 3 | CV3 (X2) | 0–10 V | echo dry/wet mixer jack: the fader sets the ceiling (David, 2026-11-20: moved from the filter cutoff, as the echo made a better demo) |
-| 5 (right hand) | 4 | CV2 (Y2) | 0–10 V | free |
+| Strip | Out (panel) | Range | Patched to (Oneiroi) |
+|---|---|---|---|
+| 1 (left hand) | CV1 (X1) | 0–10 V | supersaw volume jack: the fader sets the ceiling |
+| 2 (left hand) | CV5 (Y1) | 0–10 V | free |
+| 3 (right hand) | CV3 (X2) | 0–10 V | echo dry/wet mixer jack: the fader sets the ceiling (David, 2026-11-20: moved from the filter cutoff, as the echo made a better demo) |
+| 4 (right hand) | CV2 (Y2) | 0–10 V | free |
 
+- **Five lanes, tried and dropped (2026-11-30, da09ff0).**
+  - **The idea:** "hands out to the side work better than those over the head/body", so the picture became five lanes
+    of about 22 cm, with the middle one (head and body) ignored.
+  - **The result:** David found it "does not seem to track at all", so it's back to four.
+  - **No log was caught** to show why (a read restarted Health), so the cause is unknown. Narrower lanes and ignoring a
+    hand whose centre strays into the middle are the obvious suspects.
 - **The fader's range:** a strip is 0 V with its hand's centre in the bottom tenth of the picture and 10 V in the top
   tenth, in proportion between (`END_STOP` in `main/main.c`). A hand's centre can't reach the very edge, so the end
   stops sit a little in.
-- **Changing lane:** a hand's centre has to pass the edge between its side's two lanes by `STRIP_HYST` (6 detector
-  pixels, about 2 cm) to change lane, so a hand on the edge doesn't flicker between two. A hand that moves into the
-  middle lane is ignored there, and its last lane holds.
+- **Changing strip:** a hand's centre has to pass a strip's edge by `STRIP_HYST` (6 detector pixels, about 2 cm) to
+  change strip, so a hand on the edge doesn't flicker between two.
 - **When a hand leaves or is lost:** like a fader let go of, a strip holds its value. A strip is 0 V until a hand has
   first been in it. Z1 and Z2 stay switched off.
 - **BTN1: smooth or 16 steps** (David, 2026-11-29: "the glide delay looks on the long side"). The old glide was a fixed
@@ -68,17 +67,17 @@ vertical lanes, a fifth of its width each: about 22 cm at 2.5 m.
 - **No head detection:** it was tried and dropped for now (David, 2026-11-19); see the bench notes below.
 
 **The MENU push steps the screen** through three views:
-1. **The camera picture** (at start): the lanes' edges as grey lines, hands found in this picture in white, held hands
+1. **The camera picture** (at start): the strips' edges as grey lines, hands found in this picture in white, held hands
    in grey, and each strip's level as a grey line across it. After BTN1, one white square in the top left means smooth
    and two mean steps, for 3 s.
-2. **The faders only:** four slots with a handle each on black, one in each used lane, the 16 levels marked in steps.
-   No camera picture goes to the screen, and a handle is redrawn only when it moves (David, 2026-11-29: a picture that
+2. **The faders only:** four slots with a handle each on black, the 16 levels marked in steps. No
+   camera picture goes to the screen, and a handle is redrawn only when it moves (David, 2026-11-29: a picture that
    may not glitch). It jumped at first too, then settled; so did the camera view (2026-11-30).
 3. **Off.**
 
 **The console** (115200 on the board's USB-C) prints every 5 seconds:
 - detections a second, the model's time, and smooth or steps;
-- how often each hand was found, and how often something was found in the middle lane (ignored);
+- how often each hand was found;
 - each strip's range of hand heights, for setting `END_STOP` from real playing;
 - camera frames a second, and what the screen shows.
 
