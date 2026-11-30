@@ -8,63 +8,54 @@ square picture.
 quarter, or nothing. Any other display gets the slowest mode it lists of 800×600p60 (VESA, DVI), 640×480p60 or
 1280×720p60, the square upright in the middle. The capture card lists 800×600.
 
-**The capture card's jumps aren't memory; they're the link** (David, 2026-11-29 and 30):
-- **The evidence:**
-  - The picture jumps sideways on the capture card at 800×600 just as at 1280×720.
-  - It still jumps in the fader view, which sends no camera picture to the screen.
-  - It never jumped on the TLQ-SCREEN with this program running, although the pixel rate (39.07 MHz against 40 MHz)
-    and so the screen's PSRAM load were much the same.
-  - Tiliqua drives the same card smoothly at 1280×720.
-  - It isn't the viewing app: OBS on the Mac mini locks no better than the viewer David used before (2026-11-30).
-  - It didn't settle soon after the true-colours flash (2026-11-30), as it had after the earlier one.
-- **So the fault is the LT8912B's output against this card** (an MS2109), which Tiliqua's signal and the TLQ-SCREEN's
-  TFP401 don't show. One candidate is the bridge's pixel clock, which its DDS regenerates from the DSI stream; that's
-  untested.
-- **The route around it is USB, not HDMI:** the board's MX1.25 4-pin socket is the P4's USB 2.0 high-speed port,
-  usable as a device (Waveshare), so Health could be a USB webcam with no bridge or capture card. Leave its 5 V pin
-  unconnected.
-- **Settled as the link (David, 2026-11-30): the colour bars jump too.** The 3 s of bars at start come from the DSI
-  pattern generator, with no frame buffer and no PSRAM involved.
-- **Espressif's bridge driver against Linux's** (2026-11-30, desk only; `esp_lcd_lt8912b` 0.2.1 against
-  `drivers/gpu/drm/bridge/lontium-lt8912b.c` on Linux master). The bridge rebuilds the pixel clock from the DSI
-  stream with a DDS, a digital clock-recovery loop that steers the clock to keep its line FIFO between thresholds.
-  The card locks to that clock.
+**The capture card's jumps: fixed 2026-11-30. It was the DSI link's rate.** The picture used to jump sideways on
+the capture card (an MS2109 on the Mac mini) every second or so.
+- **What pointed at the link:**
+  - It jumped in every mode tried (800×600, 1280×720), in the fader view (no camera picture) and in the start-up
+    colour bars, which come from the DSI pattern generator with no frame buffer or PSRAM involved.
+  - It never jumped on the TLQ-SCREEN (a TFP401) at almost the same pixel rate, and Tiliqua drives the same card
+    smoothly.
+  - It wasn't the viewing app: OBS was no better than the viewer David used before.
+- **The cause:** ESP-IDF's DPI panel always sends video in bursts (`MIPI_DSI_LL_VIDEO_BURST_WITH_SYNC_PULSES`,
+  "energy-efficient"), and the LT8912B driver's bus config ran 2 lanes at 960 Mbps. That is twice the 480 Mbps that
+  40 MHz RGB888 needs (12 bits a lane per pixel), so each line arrived in half its time. The bridge rebuilds the pixel
+  clock with a DDS, a clock-recovery loop that steers it to keep its line FIFO between thresholds. It hunted: sampled
+  twice a second, 13–14 % of its readings were more than 0.1 MHz off 40 MHz, up to +1.6 %. The capture card follows
+  that clock, so it lost its place; the TFP401 rode it out. Linux's LT8912B driver asks its host for non-burst video.
+- **The fix** (`screen_start()`): the lane rate is set from the mode, q/8 lane byte clocks a pixel, with q the
+  smallest from 13 (8 % over the need) that puts every horizontal timing on a whole number of lane byte clocks, as
+  `mipi_dsi_hal_host_dpi_set_horizontal_timing()` counts them. 800×600 runs at 520 Mbps, the TLQ-SCREEN at 547,
+  640×480 at 327 and 720p at 1188. The log prints the rate at start.
+- **The result:** the DDS read 39.9991 MHz every time from 10 s on, with no DSI underrun. David: "no jumps now, it's
+  rock steady".
+- **Not yet seen:** the TLQ-SCREEN at 547 Mbps (it was steady at 960). Look next time it's plugged in.
+- **Ruled out on the way:**
+  - PSRAM bandwidth.
+  - The DDS's start. Espressif seeds it at a fixed 29 MHz and resets it before the stream starts, where Linux resets
+    it with the stream running. But it locks within half a second, and restarting it the Linux way, from 40 MHz with
+    the stream running (a BTN2 test build), changed nothing: 14 % of readings off before, 13 % after.
+- **Reading the DDS, for next time:** 0x0C–0x0E of the CEC/DSI page (I2C 0x49), high byte last, in MHz × 0x16C16
+  (the scale of the driver's own test-pattern code). Twice a second for a minute shows whether it holds.
+- **Espressif's bridge driver against Linux's** (`esp_lcd_lt8912b` 0.2.1 against
+  `drivers/gpu/drm/bridge/lontium-lt8912b.c` on Linux master). These differences remain, and none is needed now:
 
   | | Espressif (Health) | Linux |
   |---|---|---|
-  | DDS seed (0x4E–0x50, CEC/DSI page) | 0x293E93: 29.0 MHz, fixed (0x16C16 a MHz, the driver's own formula) | 0x6956FF: 74.1 MHz (720p) |
+  | DDS seed (0x4E–0x50, CEC/DSI page) | 0x293E93: 29.0 MHz, fixed | 0x6956FF: 74.1 MHz (720p) |
   | When the receiver and DDS are reset | before the P4 starts the DSI stream | in the bridge's enable step, with the stream running |
   | HS settle (0x11) / trail (0x12) | 0x10 / not set | 0x04 at ≤600 lines, 0x08, 0x0A at 1080 / 0x04 |
   | HDMI drive (0x31, 0x32, main page) | 0xE1 | 0xB1 |
   | DDS loop thresholds and steps, timing registers, sync polarity | the same | the same |
 
-  - **Health's modes run at 40 MHz (card) and 39.07 MHz (TLQ-SCREEN).** So the loop starts 28 % slow, with no
-    stream to lock to yet, and has to pull in on its own. That fits "it settles after a while", and a capture card
-    locking to a wandering clock where a TFP401 doesn't mind.
-  - **Against it:** the TLQ-SCREEN had the same seed and order and never jumped.
   - `pclk_mhz` in the driver's timing struct is not the seed: only the driver's compiled-out test pattern reads it.
-  - **The clock lane:** ESP-IDF's DPI panel leaves the DSI clock lane under the host's automatic control
-    (`MIPI_DSI_LL_CLOCK_LANE_STATE_AUTO`). With `disable_lp` the data lanes stay in high speed through blanking, so
-    the clock most likely runs continuously, as Linux asks.
-  - **Measured on the bench (2026-11-30, a test build):**
-    - **The DDS can be read back.** 0x0C–0x0E of the CEC/DSI page, high byte last, in MHz × 0x16C16: it reads
-      40.00 MHz.
-    - **It locks fast.** It reads 22 MHz at start and 40.008 MHz half a second later, so the 29 MHz seed doesn't
-      matter.
-    - **It hunts.** Sampled twice a second, most readings are within ±0.03 MHz, but 13–14 % are more than 0.1 MHz
-      off, up to 40.64 MHz (+1.6 %). The card jumps "every second or so" (David).
-    - **Restarting it the Linux way changed nothing.** BTN2 restarted it from 40 MHz with the stream running: 14 % of
-      readings off before, 13 % after, and still "jumping after BTN2" (David).
-    - **The P4 keeps it fed:** no DSI underrun in the log.
-  - **Next lead: the P4 sends in bursts.** ESP-IDF's DPI panel hard-codes burst mode
-    (`MIPI_DSI_LL_VIDEO_BURST_WITH_SYNC_PULSES`, "energy-efficient"). The driver's bus config runs 2 lanes at
-    960 Mbps, twice the 480 Mbps that 40 MHz RGB888 needs, so each line arrives in half its time and the bridge's FIFO
-    swings by half a line, every line. Linux's driver asks its host for non-burst video (no `MIPI_DSI_MODE_VIDEO_BURST`).
+  - **The clock lane:** ESP-IDF's DPI panel leaves the DSI clock lane under the host's automatic control. With
+    `disable_lp` the data lanes stay in high speed through blanking, so the clock runs continuously, as Linux asks.
   - **The bridge is never reset by Health:** `reset_gpio_num = -1`, so the driver's "software reset" writes 0x01,
     which isn't a reset on this chip. It keeps its state across a flash, and only a power cycle clears it.
-- **It settles** (David, 2026-11-30). After a while the jumps stopped in the fader view, and then the camera view was
-  steady too. A link that settles fits: the bridge's clock locking on, or warming up. Memory contention wouldn't fade.
-  So expect jumps for a while after each start or flash.
+- **Once, before the fix, the jumps settled after a while** (David, 2026-11-30, morning); after the next flash they
+  didn't. Unexplained, and moot now.
+- **USB is no longer needed for the screen.** The board's MX1.25 4-pin socket (the P4's USB 2.0 high-speed port,
+  usable as a device; leave its 5 V pin unconnected) could still make Health a USB webcam.
 
 **No display, no screen:** with no bridge, no EDID, or a screen side that fails to start, nothing is sent to a display
 and the camera, detector and CV run on (David, 2026-11-29: the screen is a development aid). The capture card answers
@@ -111,7 +102,7 @@ strip's CV. With a plainer background, all four strips work (David, 2026-11-30).
    and two mean steps, for 3 s.
 2. **The faders only:** four slots with a handle each on black, the 16 levels marked in steps. No
    camera picture goes to the screen, and a handle is redrawn only when it moves (David, 2026-11-29: a picture that
-   may not glitch). It jumped at first too, then settled; so did the camera view (2026-11-30).
+   may not glitch). Since the link-rate fix, neither view jumps (above).
 3. **Off.**
 
 **The console** (115200 on the board's USB-C) prints every 5 seconds:

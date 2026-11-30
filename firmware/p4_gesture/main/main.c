@@ -1,8 +1,8 @@
 /*
  * Health's first gesture program (ESP-IDF 5.5.4, Waveshare ESP32-P4-WIFI6 on the analogue board Rev B).
  *
- * The camera shows on the TLQ-SCREEN as in firmware/p4_camera_screen (bring-up step 10), or, since 2026-11-29, in a
- * 1280x720p60 frame for the USB capture card (David gave the TLQ-SCREEN back to Tiliqua), and Espressif's hand
+ * The camera shows on the TLQ-SCREEN as in firmware/p4_camera_screen (bring-up step 10), or, since 2026-11-29, on the
+ * USB capture card at 800x600p60 (David gave the TLQ-SCREEN back to Tiliqua), and Espressif's hand
  * detector (esp-dl) looks at the same square picture. The player stands in the middle, about 2.5 m away. The picture
  * is four vertical faders side by side, a quarter of its width each (David, 2026-11-29: two lanes per hand). The
  * middle divides the hands: the left hand plays the first two strips, the right hand the other two, and the height of
@@ -30,8 +30,9 @@
  * shows. The console prints, every 5 s, detections a second, the model's time, how often each hand was found, and each
  * strip's range.
  *
- * Pipeline: OV5647 1280x960 -> ISP -> RGB565 -> PPA: the middle 960x960 -> (a) 720x720 to the screen, a quarter
- * clockwise for the TLQ-SCREEN's panel, upright in the middle of the capture card's 1280x720 with black either side;
+ * Pipeline: OV5647 1280x960 -> ISP -> RGB565 -> PPA: the middle 960x960 -> (a) to the screen, the frame's height
+ * square: 720x720 a quarter clockwise for the TLQ-SCREEN's panel, or upright in the middle of the capture card's
+ * frame with black either side (600x600 in 800x600);
  * (b) 320x320, upright, to the detector when it is ready for another picture.
  *
  * The mode comes from the display's EDID, read through the bridge: 720x720 means the TLQ-SCREEN, and then only its exact
@@ -118,9 +119,8 @@ static const disp_mode_t MODE_TLQ = {
     .vbp = 16, .pclk_hz = 39070000, .dvi = true, .turn = true, .vic = 0, .aspect = LT8912B_ASPECT_RATION_NO, .pic_x = 0,
 };
 // For the capture card, the slowest mode it lists that holds a good square: VESA 800x600p60 (40 MHz) first, then CEA
-// 640x480p60, then 1280x720p60. The picture jumps sideways on the capture card in every mode tried, but not on the
-// TLQ-SCREEN at much the same pixel rate, nor in the fader view (no camera picture), so it isn't PSRAM bandwidth: it's
-// the bridge's output against this card (README).
+// 640x480p60, then 1280x720p60. The picture used to jump sideways on this card in every mode; the cause was the DSI
+// link's rate, not PSRAM bandwidth (screen_start(), and the README's "The capture card's jumps").
 static const disp_mode_t MODE_SVGA = {
     .name = "800x600p60, DVI, for the capture card", .h = 800, .v = 600, .hfp = 40, .hs = 128, .hbp = 88, .vfp = 1,
     .vs = 4, .vbp = 23, .pclk_hz = 40000000, .dvi = true, .turn = false, .vic = 0, .aspect = LT8912B_ASPECT_RATION_NO,
@@ -289,8 +289,23 @@ static esp_err_t screen_start(i2c_master_bus_handle_t bus)
     uint32_t apll_hz = 0;
     ESP_RETURN_ON_ERROR(periph_rtc_apll_freq_set(mode->pclk_hz, &apll_hz), TAG, "APLL");
 
+    // The DSI link's rate, matched to the picture (2026-11-30). ESP-IDF sends DPI video in bursts, and the LT8912B
+    // driver's 960 Mbps a lane is twice what 40 MHz RGB888 needs on two lanes (12 bits a lane per pixel). Each line
+    // came in half its time, the bridge's clock recovery (its DDS) hunted by up to 1.6 %, and the capture card's
+    // picture jumped sideways every second or so; the TLQ-SCREEN's TFP401 rode it out. At 520 Mbps the DDS read
+    // 39.9991 MHz every time and the card was "rock steady" (David). Here: q/8 lane byte clocks per pixel, the
+    // smallest q from 13 (8 % over the need) that puts every horizontal timing on a whole number of lane byte clocks,
+    // as mipi_dsi_hal_host_dpi_set_horizontal_timing() counts them: 800x600 at 520 Mbps, the TLQ-SCREEN at 547,
+    // 640x480 at 327, 720p at 1188.
+    int q = 13;
+    while (q < 24 && ((mode->hs * q) % 8 || (mode->hbp * q) % 8 || (H_RES * q) % 8 || (mode->hfp * q) % 8)) {
+        q++;
+    }
     esp_lcd_dsi_bus_handle_t dsi = NULL;
-    esp_lcd_dsi_bus_config_t dsi_cfg = LT8912B_PANEL_BUS_DSI_2CH_CONFIG();  // 2 lanes at 960 Mbps
+    esp_lcd_dsi_bus_config_t dsi_cfg = LT8912B_PANEL_BUS_DSI_2CH_CONFIG();
+    dsi_cfg.lane_bit_rate_mbps = q * (mode->pclk_hz / 1e6f);
+    ESP_LOGI(TAG, "DSI: 2 lanes at %.0f Mbps (%d/8 lane byte clocks a pixel, %.0f %% over the need)",
+             dsi_cfg.lane_bit_rate_mbps, q, 100.0f * (q / 12.0f - 1));
     ESP_RETURN_ON_ERROR(esp_lcd_new_dsi_bus(&dsi_cfg, &dsi), TAG, "DSI bus");
 
     esp_lcd_panel_io_i2c_config_t io_main = LT8912B_IO_CFG(100000, LT8912B_IO_I2C_MAIN_ADDRESS);
@@ -1019,6 +1034,7 @@ static bool screen_output(bool on)
     ESP_LOGI(TAG, "screen %s%s", on ? "on" : "off", ok ? "" : ": the bridge did NOT take it");
     return ok;
 }
+
 
 // The buttons, a press being two reads in a row low and a release two high. The MENU push steps the screen through
 // the camera picture, the faders only, and off; BTN1 switches the strips between smooth and 16 steps.
