@@ -23,8 +23,14 @@ quarter, or nothing. Any other display gets the slowest mode it lists of 800×60
 - **The route around it is USB, not HDMI:** the board's MX1.25 4-pin socket is the P4's USB 2.0 high-speed port,
   usable as a device (Waveshare), so Health could be a USB webcam with no bridge or capture card. Leave its 5 V pin
   unconnected.
-- **An untried check:** the 3 s of colour bars at start come from the DSI pattern generator, with no frame buffer. If
-  they jump too, that settles it as the link.
+- **Settled as the link (David, 2026-11-30): the colour bars jump too.** The 3 s of bars at start come from the DSI
+  pattern generator, with no frame buffer and no PSRAM involved.
+- **Leads, not yet tested:**
+  - **The clock lane:** ESP-IDF's DPI panel leaves the DSI clock lane under the host's automatic control
+    (`MIPI_DSI_LL_CLOCK_LANE_STATE_AUTO`). With `disable_lp` the data lanes stay in high speed through blanking, so
+    the clock probably runs continuously anyway.
+  - **Linux:** its LT8912B driver asks for a continuous clock, non-burst video with no HFP, and its own PLL settings
+    (`0x51 = 0x2d`, "Pix_clk as reference"). These haven't been compared with Espressif's `esp_lcd_lt8912b`.
 - **It settles** (David, 2026-11-30). After a while the jumps stopped in the fader view, and then the camera view was
   steady too. A link that settles fits: the bridge's clock locking on, or warming up. Memory contention wouldn't fade.
   So expect jumps for a while after each start or flash.
