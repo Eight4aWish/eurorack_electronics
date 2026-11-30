@@ -25,12 +25,29 @@ quarter, or nothing. Any other display gets the slowest mode it lists of 800×60
   unconnected.
 - **Settled as the link (David, 2026-11-30): the colour bars jump too.** The 3 s of bars at start come from the DSI
   pattern generator, with no frame buffer and no PSRAM involved.
-- **Leads, not yet tested:**
+- **Espressif's bridge driver against Linux's** (2026-11-30, desk only; `esp_lcd_lt8912b` 0.2.1 against
+  `drivers/gpu/drm/bridge/lontium-lt8912b.c` on Linux master). The bridge rebuilds the pixel clock from the DSI
+  stream with a DDS, a digital clock-recovery loop that steers the clock to keep its line FIFO between thresholds.
+  The card locks to that clock.
+
+  | | Espressif (Health) | Linux |
+  |---|---|---|
+  | DDS seed (0x4E–0x50, CEC/DSI page) | 0x293E93: 29.0 MHz, fixed (0x16C16 a MHz, the driver's own formula) | 0x6956FF: 74.1 MHz (720p) |
+  | When the receiver and DDS are reset | before the P4 starts the DSI stream | in the bridge's enable step, with the stream running |
+  | HS settle (0x11) / trail (0x12) | 0x10 / not set | 0x04 at ≤600 lines, 0x08, 0x0A at 1080 / 0x04 |
+  | HDMI drive (0x31, 0x32, main page) | 0xE1 | 0xB1 |
+  | DDS loop thresholds and steps, timing registers, sync polarity | the same | the same |
+
+  - **Health's modes run at 40 MHz (card) and 39.07 MHz (TLQ-SCREEN).** So the loop starts 28 % slow, with no
+    stream to lock to yet, and has to pull in on its own. That fits "it settles after a while", and a capture card
+    locking to a wandering clock where a TFP401 doesn't mind.
+  - **Against it:** the TLQ-SCREEN had the same seed and order and never jumped.
+  - `pclk_mhz` in the driver's timing struct is not the seed: only the driver's compiled-out test pattern reads it.
   - **The clock lane:** ESP-IDF's DPI panel leaves the DSI clock lane under the host's automatic control
     (`MIPI_DSI_LL_CLOCK_LANE_STATE_AUTO`). With `disable_lp` the data lanes stay in high speed through blanking, so
-    the clock probably runs continuously anyway.
-  - **Linux:** its LT8912B driver asks for a continuous clock, non-burst video with no HFP, and its own PLL settings
-    (`0x51 = 0x2d`, "Pix_clk as reference"). These haven't been compared with Espressif's `esp_lcd_lt8912b`.
+    the clock most likely runs continuously, as Linux asks.
+  - **The bridge is never reset by Health:** `reset_gpio_num = -1`, so the driver's "software reset" writes 0x01,
+    which isn't a reset on this chip. It keeps its state across a flash, and only a power cycle clears it.
 - **It settles** (David, 2026-11-30). After a while the jumps stopped in the fader view, and then the camera view was
   steady too. A link that settles fits: the bridge's clock locking on, or warming up. Memory contention wouldn't fade.
   So expect jumps for a while after each start or flash.

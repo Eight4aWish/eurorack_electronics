@@ -321,7 +321,9 @@ static esp_err_t screen_start(i2c_master_bus_handle_t bus)
             .h_polarity = h_positive, .v_polarity = v_positive,
             .vic = mode->vic,  // 0 for the TLQ-SCREEN: not a CEA mode, and DVI sends no infoframe anyway
             .aspect_ratio = mode->aspect,
-            .pclk_mhz = mode->pclk_hz / 1000000,  // the driver takes whole MHz; it only seeds the bridge's DDS
+            // whole MHz; esp_lcd_lt8912b 0.2.1 reads it only in its compiled-out test pattern. The bridge's clock
+            // recovery (DDS) is seeded with a fixed word for 29 MHz (README: "The capture card's jumps")
+            .pclk_mhz = mode->pclk_hz / 1000000,
         },
         .mipi_config = {.dsi_bus = dsi, .dpi_config = &dpi_cfg, .lane_num = 2},
     };
