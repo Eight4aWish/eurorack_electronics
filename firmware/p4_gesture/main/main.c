@@ -4,12 +4,14 @@
  * The camera shows on the TLQ-SCREEN as in firmware/p4_camera_screen (bring-up step 10), or, since 2026-11-29, in a
  * 1280x720p60 frame for the USB capture card (David gave the TLQ-SCREEN back to Tiliqua), and Espressif's hand
  * detector (esp-dl) looks at the same square picture. The player stands in the middle, about 2.5 m away. The picture
- * is four vertical faders side by side, a quarter of its width each (David, 2026-11-29: two lanes per hand). The
- * middle divides the hands: the left hand plays the first two strips, the right hand the other two, and the height of
- * the hand in whichever strip it is in sets that strip's CV out, 0 to 10 V:
+ * is five vertical lanes side by side, a fifth of its width each (David, 2026-11-29: two lanes per hand; 2026-11-30:
+ * five, the middle one ignored for now, as hands out to the side work better than over the head and body). The left
+ * hand plays the first two lanes and the right hand the last two, and the height of the hand in whichever lane it is
+ * in sets that strip's CV out, 0 to 10 V:
  *
- *   strip 1 -> CV1 (X1 on the panel)    strip 3 -> CV3 (X2)
- *   strip 2 -> CV5 (Y1)                 strip 4 -> CV2 (Y2)
+ *   lane 1 -> strip 1 -> CV1 (X1 on the panel)    lane 4 -> strip 3 -> CV3 (X2)
+ *   lane 2 -> strip 2 -> CV5 (Y1)                 lane 5 -> strip 4 -> CV2 (Y2)
+ *   lane 3, the middle: ignored
  *
  * X1 and X2 keep the 20 Nov patch: the Oneiroi's supersaw volume and its echo dry/wet mixer jack.
  *
@@ -22,11 +24,11 @@
  * Head detection was tried and dropped for now (David, 2026-11-19): Espressif's fast face model found no face at
  * 2.5 m, and its 224x224 one found it in about half its runs at 68 ms each. The middle of the screen stands in for it.
  *
- * The screen shows the camera picture with the strips' edges as grey lines, hands found in this picture in white, held
+ * The screen shows the camera picture with the lanes' edges as grey lines, hands found in this picture in white, held
  * hands in grey, and each strip's level as a grey line across it; after BTN1, one white square in the top left means
- * smooth and two mean steps, for 3 s. The MENU encoder's push steps the screen on to the fader view (four slots and
- * handles on black, no camera picture: David, 2026-11-29, a picture that may not glitch; the slots show 16 marks in
- * steps), then off, then back to the camera picture. The camera, the detector and the CV run on whatever the screen
+ * smooth and two mean steps, for 3 s. The MENU encoder's push steps the screen on to the fader view (four slots, one
+ * in each used lane, and handles on black, no camera picture: David, 2026-11-29, a picture that may not glitch; the
+ * slots show 16 marks in steps), then off, then back to the camera picture. The camera, the detector and the CV run on whatever the screen
  * shows. The console prints, every 5 s, detections a second, the model's time, how often each hand was found, and each
  * strip's range.
  *
@@ -75,7 +77,12 @@
 static const char *TAG = "gesture";
 
 // ---- the strips: four faders across the picture; on the panel the left two jacks of each CV row
+// Five lanes across the picture, a fifth of its width each (about 22 cm at 2.5 m). The middle one is where the head
+// and body are, and hands there are ignored for now (David, 2026-11-30: "hands out to the side work better than those
+// over the head/body"); the other four are the strips, the CV outs.
+#define LANES           5
 #define STRIPS          4
+static const uint8_t STRIP_LANE[STRIPS] = {0, 1, 3, 4};
 static const uint8_t STRIP_CH[STRIPS] = {0, 4, 2, 1};      // DAC channels (and jack switches): CV1, CV5, CV3, CV2
 static const char *const STRIP_JACK[STRIPS] = {"X1", "Y1", "X2", "Y2"};
 #define STRIP_HYST      6.0f        // detector pixels a hand's centre must pass a strip's edge by to change strip
@@ -511,17 +518,17 @@ static void draw_scene(uint16_t *fb)
     }
     taskEXIT_CRITICAL(&scene_lock);
     int xa, ya, xb, yb;
-    for (int k = 1; k < STRIPS; k++) {  // the strips' edges, top to bottom of the picture; the middle one divides the hands
-        to_screen(DET * k / STRIPS, 0, &xa, &ya);
-        to_screen(DET * k / STRIPS, DET - 1, &xb, &yb);
+    for (int j = 1; j < LANES; j++) {  // the lanes' edges, top to bottom of the picture; the middle lane is ignored
+        to_screen(DET * j / LANES, 0, &xa, &ya);
+        to_screen(DET * j / LANES, DET - 1, &xb, &yb);
         draw_line(fb, xa, ya, xb, yb, RGB565_GREY);
     }
-    for (int k = 0; k < STRIPS; k++) {  // each strip's level, across the strip, once a hand has set it
+    for (int k = 0; k < STRIPS; k++) {  // each strip's level, across its lane, once a hand has set it
         if (set[k]) {
             const float up = END_STOP + level[k] / LANE_VOLTS * (1 - 2 * END_STOP);
             const int y = (int)((1 - up) * DET);
-            to_screen(DET * k / STRIPS, y, &xa, &ya);
-            to_screen(DET * (k + 1) / STRIPS - 1, y, &xb, &yb);
+            to_screen(DET * STRIP_LANE[k] / LANES, y, &xa, &ya);
+            to_screen(DET * (STRIP_LANE[k] + 1) / LANES - 1, y, &xb, &yb);
             draw_line(fb, xa, ya, xb, yb, RGB565_GREY);
         }
     }
@@ -573,7 +580,7 @@ static int level_row(float volts)  // a level, in detector rows from the top
 // a strip's slot, with the 16 levels marked when the strips move in steps
 static void slot_draw(uint16_t *fb, int k, bool steps)
 {
-    const int uc = DET * (2 * k + 1) / (2 * STRIPS);
+    const int uc = DET * (2 * STRIP_LANE[k] + 1) / (2 * LANES);
     fill_det(fb, uc - 2, level_row(LANE_VOLTS), uc + 2, level_row(0), RGB565_GREY);
     if (steps) {
         for (int n = 0; n < STEPS; n++) {
@@ -603,7 +610,7 @@ static void faders_view(uint16_t *fb, bool fresh)
         if (v == drawn[k]) {
             continue;
         }
-        const int uc = DET * (2 * k + 1) / (2 * STRIPS);
+        const int uc = DET * (2 * STRIP_LANE[k] + 1) / (2 * LANES);
         if (drawn[k] >= 0) {
             fill_det(fb, uc - 20, drawn[k] - 5, uc + 20, drawn[k] + 5, 0);
             slot_draw(fb, k, steps);
@@ -715,10 +722,17 @@ static void camera_task(void *arg)
 
 static float centre_x(const box_t *b) { return (b->x0 + b->x1) * 0.5f; }
 
-// which strip a hand's centre is in, within its half: the strip it was last in, unless it is STRIP_HYST past the edge
+// which side a hand's centre is on: 0 the left two lanes, 1 the right two, -1 the middle lane (ignored)
+static int side_of(float cx)
+{
+    return cx < DET * 2.0f / LANES ? 0 : cx >= DET * 3.0f / LANES ? 1 : -1;
+}
+
+// which strip a hand's centre is in, within its side: the strip it was last in, unless it is STRIP_HYST past the edge
+// between the side's two lanes
 static int strip_of(int side, float cx, int last)
 {
-    const float edge = DET * (side ? 0.75f : 0.25f);
+    const float edge = DET * (side ? 4.0f : 1.0f) / LANES;
     const int first = 2 * side;
     if (last == first && cx < edge + STRIP_HYST) {
         return first;
@@ -765,7 +779,7 @@ static void strip_follow(strip_state_t *st, float x, int64_t now, bool steps, fl
 static void detect_task(void *arg)
 {
     detect_init();
-    int runs = 0, found[2] = {0, 0};
+    int runs = 0, found[2] = {0, 0}, middle = 0;
     int64_t hand_us = 0;
     float lo[STRIPS], hi[STRIPS];
     for (int k = 0; k < STRIPS; k++) {
@@ -792,16 +806,23 @@ static void detect_task(void *arg)
         hand_us += now - a;
         runs++;
 
-        // each half of the picture takes its most likely hand; a half with none found keeps its last hand, held
+        // each side takes its most likely hand, and a side with none found keeps its last hand, held; anything found
+        // in the middle lane is the head and body's, ignored
         s.hand_live[0] = s.hand_live[1] = false;
+        bool in_middle = false;
         for (int i = 0; i < nh; i++) {
-            const int side = centre_x(&h[i]) < DET / 2.0f ? 0 : 1;
+            const int side = side_of(centre_x(&h[i]));
+            if (side < 0) {
+                in_middle = true;
+                continue;
+            }
             if (!s.hand_live[side]) {  // the boxes come highest score first
                 s.hand_live[side] = s.has_hand[side] = true;
                 s.hand[side] = h[i];
                 found[side]++;
             }
         }
+        middle += in_middle;
         // each live hand: its strip, then that strip's target and glide; the other strips hold
         const bool steps = steps_mode;
         if (steps != was_steps) {
@@ -835,9 +856,9 @@ static void detect_task(void *arg)
         taskEXIT_CRITICAL(&scene_lock);
 
         if (now - report >= 5000000) {
-            ESP_LOGI(TAG, "%.1f detections/s; hands %.0f ms; left hand found in %d%%, right in %d%%; %s",
-                     runs * 1e6 / (now - report), hand_us / 1000.0 / runs, 100 * found[0] / runs, 100 * found[1] / runs,
-                     steps ? "16 steps" : "smooth");
+            ESP_LOGI(TAG, "%.1f detections/s; hands %.0f ms; left hand found in %d%%, right in %d%%, something in the "
+                     "middle lane (ignored) in %d%%; %s", runs * 1e6 / (now - report), hand_us / 1000.0 / runs,
+                     100 * found[0] / runs, 100 * found[1] / runs, 100 * middle / runs, steps ? "16 steps" : "smooth");
             for (int k = 0; k < STRIPS; k++) {
                 if (hi[k] >= 0) {
                     ESP_LOGI(TAG, "  strip %d (%s, CV%d): %.0f%% to %.0f%% of the way up (0 V at %.0f%%, 10 V at %.0f%%)",
@@ -850,7 +871,7 @@ static void detect_task(void *arg)
                 lo[k] = INFINITY;
                 hi[k] = -1;
             }
-            runs = found[0] = found[1] = 0;
+            runs = found[0] = found[1] = middle = 0;
             hand_us = 0;
             report = now;
         }
@@ -1054,9 +1075,9 @@ void app_main(void)
     board_ready = ldo4_err == ESP_OK && board_start();
     if (board_ready) {
         xTaskCreatePinnedToCore(cv_task, "cv", 3072, NULL, 6, NULL, 1);
-        ESP_LOGI(TAG, "CV out, four faders across: strips 1-4 -> %s, %s (left hand), %s, %s (right hand); "
-                 "0 V at %.0f%% of the way up, 10 V at %.0f%%; smooth (BTN1: 16 steps)", STRIP_JACK[0], STRIP_JACK[1],
-                 STRIP_JACK[2], STRIP_JACK[3], 100 * END_STOP, 100 * (1 - END_STOP));
+        ESP_LOGI(TAG, "CV out, five lanes across, the middle one ignored: lanes 1, 2 -> %s, %s (left hand), "
+                 "4, 5 -> %s, %s (right hand); 0 V at %.0f%% of the way up, 10 V at %.0f%%; smooth (BTN1: 16 steps)",
+                 STRIP_JACK[0], STRIP_JACK[1], STRIP_JACK[2], STRIP_JACK[3], 100 * END_STOP, 100 * (1 - END_STOP));
     }
 
     i2c_master_bus_handle_t bus = NULL;
