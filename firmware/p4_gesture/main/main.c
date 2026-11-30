@@ -70,6 +70,8 @@
 #include "linux/videodev2.h"
 #include "esp_video_init.h"
 #include "esp_video_device.h"
+#include "esp_video_ioctl.h"
+#include "ov5647_types.h"
 #include "detect.h"
 
 static const char *TAG = "gesture";
@@ -341,13 +343,41 @@ static esp_err_t screen_start(i2c_master_bus_handle_t bus)
     return esp_lcd_dpi_panel_get_frame_buffer(panel, NUM_FBS, &fbs[0], &fbs[1], &fbs[2]);
 }
 
-static void camera_flip(uint32_t id)
+// Upright, and in the right colours. The OV5647's colour-filter order changes with its flip bits (the Raspberry Pi
+// kernel driver's ov5647_get_mbus_code(): mirror on and flip off is GBRG, mirror and flip both on is RGGB). Espressif's
+// 1280x960 format declares GBRG, right for its registers as they stand: mirror on (0x3821 bit 1) and flip off (0x3820
+// bit 1). Health's camera sits the other way up, and until 2026-11-30 it was turned upright with V4L2_CID_VFLIP, which
+// sets the flip bit but leaves the declared order at GBRG. The ISP then read every green pixel as red or blue and the
+// other way round, so green came out magenta and skin grey (David: "my green sweatshirt shows as dark pink"; "the
+// colours have never been anywhere near reality"). So the sensor starts from Health's own copy of the format: the same
+// registers with the flip bit set, and RGGB. It has its own register table, because esp_video swaps a copy that
+// points at the driver's table back to the driver's own entry.
+static esp_err_t camera_upright(void)
 {
-    struct v4l2_ext_control ctrl = {.id = id, .value = 1};
-    struct v4l2_ext_controls ctrls = {.ctrl_class = V4L2_CTRL_CLASS_USER, .count = 1, .controls = &ctrl};
-    if (ioctl(cam_fd, VIDIOC_S_EXT_CTRLS, &ctrls) != 0) {
-        ESP_LOGW(TAG, "camera flip 0x%" PRIx32 " not applied", id);
+    static esp_cam_sensor_format_t fmt;
+    ESP_RETURN_ON_FALSE(ioctl(cam_fd, VIDIOC_G_SENSOR_FMT, &fmt) == 0, ESP_FAIL, TAG, "G_SENSOR_FMT");
+    ESP_RETURN_ON_FALSE(fmt.isp_info && fmt.isp_info->isp_v1_info.bayer_type == ESP_CAM_SENSOR_BAYER_GBRG, ESP_FAIL,
+                        TAG, "the camera format isn't the GBRG one this was worked out for");
+    ov5647_reginfo_t *regs = heap_caps_malloc(fmt.regs_size * sizeof *regs, MALLOC_CAP_INTERNAL);
+    ESP_RETURN_ON_FALSE(regs, ESP_ERR_NO_MEM, TAG, "camera registers");
+    memcpy(regs, fmt.regs, fmt.regs_size * sizeof *regs);
+    int flips = 0;
+    for (int i = 0; i < fmt.regs_size; i++) {
+        if (regs[i].reg == 0x3820) {
+            regs[i].val |= 0x02;
+            flips++;
+        }
     }
+    ESP_RETURN_ON_FALSE(flips == 1, ESP_FAIL, TAG, "the camera format sets 0x3820 %d times, not once", flips);
+    esp_cam_sensor_isp_info_t *isp = heap_caps_malloc(sizeof *isp, MALLOC_CAP_INTERNAL);  // it has a const member
+    ESP_RETURN_ON_FALSE(isp, ESP_ERR_NO_MEM, TAG, "camera ISP info");
+    memcpy(isp, fmt.isp_info, sizeof *isp);
+    isp->isp_v1_info.bayer_type = ESP_CAM_SENSOR_BAYER_RGGB;
+    fmt.regs = regs;
+    fmt.isp_info = isp;
+    ESP_RETURN_ON_FALSE(ioctl(cam_fd, VIDIOC_S_SENSOR_FMT, &fmt) == 0, ESP_FAIL, TAG, "S_SENSOR_FMT");
+    ESP_LOGI(TAG, "camera: %s, flipped upright, RGGB", fmt.name);
+    return ESP_OK;
 }
 
 // Mains lighting (David, 2026-11-20: the picture flickers at night, under the room's LEDs). LEDs flicker at 100 Hz on
@@ -402,6 +432,7 @@ static esp_err_t camera_start(i2c_master_bus_handle_t bus)
 
     cam_fd = open(ESP_VIDEO_MIPI_CSI_DEVICE_NAME, O_RDONLY);
     ESP_RETURN_ON_FALSE(cam_fd >= 0, ESP_FAIL, TAG, "open %s", ESP_VIDEO_MIPI_CSI_DEVICE_NAME);
+    ESP_RETURN_ON_ERROR(camera_upright(), TAG, "camera format");
     struct v4l2_format fmt = {.type = V4L2_BUF_TYPE_VIDEO_CAPTURE};
     ESP_RETURN_ON_FALSE(ioctl(cam_fd, VIDIOC_G_FMT, &fmt) == 0, ESP_FAIL, TAG, "G_FMT");
     cam_w = fmt.fmt.pix.width;
@@ -409,8 +440,6 @@ static esp_err_t camera_start(i2c_master_bus_handle_t bus)
     fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB565;
     ESP_RETURN_ON_FALSE(ioctl(cam_fd, VIDIOC_S_FMT, &fmt) == 0, ESP_FAIL, TAG, "S_FMT");
     ESP_RETURN_ON_FALSE(cam_w >= SQUARE && cam_h >= SQUARE, ESP_FAIL, TAG, "camera frame smaller than %d square", SQUARE);
-    camera_flip(V4L2_CID_VFLIP);  // as Waveshare's example sets them for this camera
-    camera_flip(V4L2_CID_HFLIP);
 
     struct v4l2_requestbuffers req = {.count = CAM_BUFS, .type = V4L2_BUF_TYPE_VIDEO_CAPTURE, .memory = V4L2_MEMORY_USERPTR};
     ESP_RETURN_ON_FALSE(ioctl(cam_fd, VIDIOC_REQBUFS, &req) == 0, ESP_FAIL, TAG, "REQBUFS");

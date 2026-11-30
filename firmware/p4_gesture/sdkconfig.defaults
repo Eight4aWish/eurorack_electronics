@@ -26,7 +26,8 @@ CONFIG_ESP_VIDEO_ENABLE_ISP_PIPELINE_CONTROLLER=y
 # Health's own tuning (2026-11-29), camera/ov5647_health.json: Espressif's default has no white balance and turns its
 # colour matrix off below an average luma of 28, so the picture came out flat and greyish. With grey-world white
 # balance, the matrix always on and saturation 140, David: "the hand tracking is significantly better albeit the
-# colours on the screen are only a fraction better".
+# colours on the screen are only a fraction better". That was judged on a picture with green and magenta swapped (the
+# flip, fixed 2026-11-30 in main.c's camera_upright()); with the fix, the same file gives colours David called great.
 CONFIG_CAMERA_OV5647_CUSTOMIZED_IPA_JSON_CONFIGURATION_FILE=y
 CONFIG_CAMERA_OV5647_CUSTOMIZED_IPA_JSON_CONFIGURATION_FILE_PATH="camera/ov5647_health.json"
 

@@ -108,7 +108,7 @@ Without the rack on, the screen still runs, but there's no CV out, and the butto
   camera, the screen and the models all share the PSRAM.
 - **Colour:** the camera picture was close to black and white in that room. The OV5647's default tuning
   (`esp_cam_sensor/sensors/ov5647/cfg/ov5647_default.json`) turns its colour correction off below an average
-  brightness of 28.
+  brightness of 28. The bigger cause, found on 2026-11-30, was the flip (below, "Colour, fixed").
 - **The first version** dropped a lane to 0 V a second after its hand or the head went unseen. David's verdict:
   "amazing, but as it stands pretty useless", because the supersaw dropped out with every miss. Holding the lanes
   came from that.
@@ -118,13 +118,31 @@ Without the rack on, the screen still runs, but there's no CV out, and the butto
 
 **Status (2026-11-19): a proof of concept**, good enough for the Boy/Health video (David). These are left for a
 proper session:
+- **Colour, fixed 2026-11-30: the flip had swapped green and magenta.** The OV5647's colour-filter order depends on
+  its flip bits. The Raspberry Pi kernel driver's `ov5647_get_mbus_code()` gives GBRG with the mirror bit on and the
+  flip bit off, and RGGB with both on. Espressif's 1280×960 format declares GBRG, right for its registers as written
+  (0x3821 = 0x03, mirror on; 0x3820 = 0x01, flip off).
+  - **The bug:** since the first camera picture (bring-up step 10, 2026-11-18), the program turned the picture upright
+    with `V4L2_CID_VFLIP`. That set the flip bit, but the declared order stayed GBRG. So the ISP read every green
+    pixel as red or blue and the other way round: green came out magenta, skin grey. David: "my green sweatshirt shows
+    as dark pink"; "the colours have never been anywhere near reality". (The `V4L2_CID_HFLIP` call did nothing: the
+    format already sets the mirror bit.)
+  - **The fix:** `camera_upright()` starts the sensor from Health's own copy of the format (`VIDIOC_S_SENSOR_FMT`):
+    the same registers with the flip bit set, and RGGB. It has its own register table, because esp_video swaps a copy
+    that points at the driver's table back to the driver's entry, GBRG and all.
+  - **David's verdict:** "it works really well. The colours are great. the tracking is really strong. it even follows
+    my hands with fists closed".
+  - **Before the fix,** the four-lane program tracked well at first that morning, then barely at all once natural
+    light came in, on the same code. The detector had been fed a picture unlike its training images, so it depended
+    on the light.
+  - **Everything below about colour was judged on the swapped picture.** It is kept as the record, not as findings.
 - **Colour, done 2026-11-29:** Health's own IPA tuning file, `camera/ov5647_health.json` (in `sdkconfig.defaults`):
   colour correction always on (Espressif's default turns it off below an average luma of 28), grey-world white
   balance (the default has none), saturation 140. David: "the hand tracking is significantly better albeit the
-  colours on the screen are only a fraction better". Still flat on screen; the OV5647 default also has no gain control.
-- **Colour, tried and ruled out 2026-11-29.** One flash carried three IPA files, switched live with BTN1, using
-  `esp_video_isp_pipeline_set_ipa_config()`. David's verdict: "basically all three are bad". The file above is the
-  least bad, and it has the best tracking, so it stays.
+  colours on the screen are only a fraction better". It stays with the fix, and gives the colours David called great.
+- **Colour, tried and ruled out 2026-11-29, on the swapped picture.** One flash carried three IPA files, switched live
+  with BTN1, using `esp_video_isp_pipeline_set_ipa_config()`. David's verdict: "basically all three are bad". The file
+  above is the least bad, and it has the best tracking, so it stays.
   - **Not the black level.** With the lens capped, the file above shows black, not grey. Espressif's OV5647 file has
     no `acc.blc`. Waveshare's and Pi's tuning subtract 1024 in 16-bit units, which is 4 in the P4's 8-bit BLC units:
     Espressif's other sensors whose black is 64 in 10-bit, such as the IMX500 and OV9281, get 15–16. Adding that
@@ -134,8 +152,8 @@ proper session:
     - **What was ported:** those CCMs (`ccm.model` 1), plus the white-balance curve as `awb` model 2 reference points
       and zones, with the sensor's own white balance switched off.
     - **The result:** it came out pink, and the white balance never exported a colour temperature (`ct`).
-    - **Unexplained,** so it needs the AWB statistics logged before another try. The library's model-2 messages are
-      at debug level.
+    - **Most likely the swap:** a white balance and CCMs calibrated on true colours, fed the swapped ones. It hasn't
+      been tried again since the fix, and isn't needed while the colours are right.
   - **A fact found on the way:** with Espressif's driver, the OV5647's own white balance is on (0x5001 reads `01`).
     Espressif's driver never writes it; Linux's ov5647 driver writes it from `V4L2_CID_AUTO_WHITE_BALANCE`, default off.
   - **A different camera** was looked into the same night. The SC2336 has Espressif's full tuning and Waveshare names

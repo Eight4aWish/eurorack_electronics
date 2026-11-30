@@ -273,7 +273,10 @@ static esp_err_t camera_start(i2c_master_bus_handle_t bus)
     fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB565;
     ESP_RETURN_ON_FALSE(ioctl(cam_fd, VIDIOC_S_FMT, &fmt) == 0, ESP_FAIL, TAG, "S_FMT");
     ESP_RETURN_ON_FALSE(cam_w >= SQUARE && cam_h >= SQUARE, ESP_FAIL, TAG, "camera frame smaller than %d square", SQUARE);
-    camera_flip(V4L2_CID_VFLIP);  // as Waveshare's example sets them for this camera
+    // As Waveshare's example sets them for this camera. But the vertical flip changes the colour-filter order the ISP
+    // was told (GBRG), so green and magenta come out swapped; no matter for a noise test. p4_gesture's camera_upright()
+    // is the fix (2026-11-30), and anything new should copy that instead.
+    camera_flip(V4L2_CID_VFLIP);
     camera_flip(V4L2_CID_HFLIP);
 
     struct v4l2_requestbuffers req = {.count = CAM_BUFS, .type = V4L2_BUF_TYPE_VIDEO_CAPTURE, .memory = V4L2_MEMORY_USERPTR};
