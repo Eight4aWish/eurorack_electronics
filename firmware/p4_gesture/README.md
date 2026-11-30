@@ -15,6 +15,8 @@ quarter, or nothing. Any other display gets the slowest mode it lists of 800×60
   - It never jumped on the TLQ-SCREEN with this program running, although the pixel rate (39.07 MHz against 40 MHz)
     and so the screen's PSRAM load were much the same.
   - Tiliqua drives the same card smoothly at 1280×720.
+  - It isn't the viewing app: OBS on the Mac mini locks no better than the viewer David used before (2026-11-30).
+  - It didn't settle soon after the true-colours flash (2026-11-30), as it had after the earlier one.
 - **So the fault is the LT8912B's output against this card** (an MS2109), which Tiliqua's signal and the TLQ-SCREEN's
   TFP401 don't show. One candidate is the bridge's pixel clock, which its DDS regenerates from the DSI stream; that's
   untested.
