@@ -46,6 +46,20 @@ quarter, or nothing. Any other display gets the slowest mode it lists of 800×60
   - **The clock lane:** ESP-IDF's DPI panel leaves the DSI clock lane under the host's automatic control
     (`MIPI_DSI_LL_CLOCK_LANE_STATE_AUTO`). With `disable_lp` the data lanes stay in high speed through blanking, so
     the clock most likely runs continuously, as Linux asks.
+  - **Measured on the bench (2026-11-30, a test build):**
+    - **The DDS can be read back.** 0x0C–0x0E of the CEC/DSI page, high byte last, in MHz × 0x16C16: it reads
+      40.00 MHz.
+    - **It locks fast.** It reads 22 MHz at start and 40.008 MHz half a second later, so the 29 MHz seed doesn't
+      matter.
+    - **It hunts.** Sampled twice a second, most readings are within ±0.03 MHz, but 13–14 % are more than 0.1 MHz
+      off, up to 40.64 MHz (+1.6 %). The card jumps "every second or so" (David).
+    - **Restarting it the Linux way changed nothing.** BTN2 restarted it from 40 MHz with the stream running: 14 % of
+      readings off before, 13 % after, and still "jumping after BTN2" (David).
+    - **The P4 keeps it fed:** no DSI underrun in the log.
+  - **Next lead: the P4 sends in bursts.** ESP-IDF's DPI panel hard-codes burst mode
+    (`MIPI_DSI_LL_VIDEO_BURST_WITH_SYNC_PULSES`, "energy-efficient"). The driver's bus config runs 2 lanes at
+    960 Mbps, twice the 480 Mbps that 40 MHz RGB888 needs, so each line arrives in half its time and the bridge's FIFO
+    swings by half a line, every line. Linux's driver asks its host for non-burst video (no `MIPI_DSI_MODE_VIDEO_BURST`).
   - **The bridge is never reset by Health:** `reset_gpio_num = -1`, so the driver's "software reset" writes 0x01,
     which isn't a reset on this chip. It keeps its state across a flash, and only a power cycle clears it.
 - **It settles** (David, 2026-11-30). After a while the jumps stopped in the fader view, and then the camera view was
