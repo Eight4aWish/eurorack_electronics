@@ -8,35 +8,61 @@ square picture.
 quarter, or nothing. Any other display gets the slowest mode it lists of 800×600p60 (VESA, DVI), 640×480p60 or
 1280×720p60, the square upright in the middle. The capture card lists 800×600. The picture still jumps sideways on
 the capture card at 800×600 as it did at 1280×720 (David, 2026-11-29), so it isn't the memory bandwidth of the bigger
-frame; it's unexplained. The next route is USB, not HDMI: the board's MX1.25 4-pin socket is the P4's USB 2.0
-high-speed port, usable as a device (Waveshare), so Health could be a USB webcam. Leave its 5 V pin unconnected. The player stands in the middle, about 2.5 m away. Each half of the
-picture is a vertical fader, and the height of the hand on it sets a CV out.
+frame. The fader view (below) tests whether it's the PSRAM traffic of the camera picture. The other route is USB, not
+HDMI: the board's MX1.25 4-pin socket is the P4's USB 2.0 high-speed port, usable as a device (Waveshare), so Health
+could be a USB webcam. Leave its 5 V pin unconnected.
 
-| Hand | Out (panel) | Range | Patched to (Oneiroi) |
+**No display, no screen:** with no bridge, no EDID, or a screen side that fails to start, nothing is sent to a display
+and the camera, detector and CV run on (David, 2026-11-29: the screen is a development aid). The capture card answers
+its EDID only while it has power, so with the Mac mini asleep Health starts without a screen; restart it to look again.
+
+**Four faders across** (David, 2026-11-29: two lanes per hand). The player stands in the middle, about 2.5 m away. The
+picture is four vertical strips, a quarter of its width each. The middle divides the hands: the left hand plays strips
+1 and 2, the right hand 3 and 4, and the height of the hand in whichever strip it's in sets that strip's CV.
+
+| Strip | Out (panel) | Range | Patched to (Oneiroi) |
 |---|---|---|---|
-| on the screen's left | CV1 (X1) | 0–10 V | supersaw volume jack: the fader sets the ceiling |
-| on the screen's right | CV3 (X2) | 0–10 V | echo dry/wet mixer jack: the fader sets the ceiling (David, 2026-11-20: moved from the filter cutoff, as the echo made a better demo) |
+| 1 (left hand) | CV1 (X1) | 0–10 V | supersaw volume jack: the fader sets the ceiling |
+| 2 (left hand) | CV5 (Y1) | 0–10 V | free |
+| 3 (right hand) | CV3 (X2) | 0–10 V | echo dry/wet mixer jack: the fader sets the ceiling (David, 2026-11-20: moved from the filter cutoff, as the echo made a better demo) |
+| 4 (right hand) | CV2 (Y2) | 0–10 V | free |
 
-- **The fader's range:** a lane is 0 V with its hand's centre in the bottom tenth of the picture and 10 V in the top
+- **The fader's range:** a strip is 0 V with its hand's centre in the bottom tenth of the picture and 10 V in the top
   tenth, in proportion between (`END_STOP` in `main/main.c`). A hand's centre can't reach the very edge, so the end
-  stops sit a little in. Only the height counts, and the middle of the picture divides the two hands.
-- **When a hand is lost:** like a fader let go of, a lane holds its value while its hand goes unseen.
-- **Smoothing:** the CV glides between detections with a 50 ms time constant. The other four CV jacks stay switched
-  off.
+  stops sit a little in.
+- **Changing strip:** a hand's centre has to pass a strip's edge by `STRIP_HYST` (6 detector pixels, about 2 cm) to
+  change strip, so a hand on the edge doesn't flicker between two.
+- **When a hand leaves or is lost:** like a fader let go of, a strip holds its value. A strip is 0 V until a hand has
+  first been in it. Z1 and Z2 stay switched off.
+- **BTN1: smooth or 16 steps** (David, 2026-11-29: "the glide delay looks on the long side"). The old glide was a fixed
+  50 ms time constant, 95 % of the way after 150 ms, on top of about 120 ms from camera to model.
+  - **Smooth** (at start): the 1€ filter's rule (Casiez et al., 2012). The glide's corner rises with the hand's speed,
+    from 2 Hz at rest (80 ms, hiding the detector's wobble) by 1.6 Hz per V/s, to 25 Hz (6 ms). Half the fader's
+    travel a second gives 10 Hz (16 ms).
+  - **16 steps:** 0 to 10 V, 0.67 V apart. A level changes only once the hand is a quarter of a step into the next,
+    and a 5 ms glide just takes the click off; the Oneiroi smooths its own CV reading over about 33 ms as well.
+    Expect a stepped swell on volume, most of all at the quiet end, and little to hear on dry/wet.
 - **No head detection:** it was tried and dropped for now (David, 2026-11-19); see the bench notes below.
 
-**The screen** shows a grey line down the middle, hands found in this picture in white, held hands in grey, and each
-fader's level as a grey line across its half at the hand's height.
+**The MENU push steps the screen** through three views:
+1. **The camera picture** (at start): the strips' edges as grey lines, hands found in this picture in white, held hands
+   in grey, and each strip's level as a grey line across it. After BTN1, one white square in the top left means smooth
+   and two mean steps, for 3 s.
+2. **The faders only:** four slots with a handle each on black, the 16 levels marked in steps. No camera picture goes
+   to the screen, and a handle is redrawn only when it moves (David, 2026-11-29: a picture that may not glitch).
+3. **Off.**
 
 **The console** (115200 on the board's USB-C) prints every 5 seconds:
-- detections a second, and the model's time;
+- detections a second, the model's time, and smooth or steps;
 - how often each hand was found;
-- how high each hand went, for setting `END_STOP` from real playing.
+- each strip's range of hand heights, for setting `END_STOP` from real playing;
+- camera frames a second, and what the screen shows.
 
 **The pipeline:**
 - The OV5647 delivers 1280×960; the ISP turns it into RGB565.
 - The PPA takes the middle 960×960 square and makes two copies:
-  - 720×720, turned a quarter clockwise, for the screen;
+  - the screen's, in the camera view only: 720×720 turned a quarter clockwise for the TLQ-SCREEN, or the frame's height
+    across, upright, for the capture card;
   - 320×320, upright, for the detector, whenever it is ready for another picture.
 - Detection runs on core 0, at about 11 pictures a second (66 ms each). The screen and the CV outs run on core 1.
 
@@ -45,9 +71,9 @@ fader's level as a grey line across its half at the hand's height.
 2. The EEPROM must answer; nothing else starts until it does.
 3. Every jack switch off.
 4. 0 V codes to the DAC, then its reference on.
-5. The switches of CV1 and CV3.
+5. The switches of the four strips' jacks: CV1, CV5, CV3 and CV2.
 
-Without the rack on, the screen still runs, but there's no CV out.
+Without the rack on, the screen still runs, but there's no CV out, and the buttons aren't read.
 
 **First bench, 2026-11-19** (2.5 m from the camera, with the background cleared of pictures and dark objects):
 - **Detections:** about 8 a second. The face model takes 68 ms on every third run, and the hands 65 ms on every run.

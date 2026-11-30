@@ -3,37 +3,45 @@
  *
  * The camera shows on the TLQ-SCREEN as in firmware/p4_camera_screen (bring-up step 10), or, since 2026-11-29, in a
  * 1280x720p60 frame for the USB capture card (David gave the TLQ-SCREEN back to Tiliqua), and Espressif's hand
- * detector (esp-dl) looks at the same square picture. The player stands in the middle, about 2.5 m away. Each half
- * of the picture is a vertical fader, and the height of the hand on it sets a CV out:
+ * detector (esp-dl) looks at the same square picture. The player stands in the middle, about 2.5 m away. The picture
+ * is four vertical faders side by side, a quarter of its width each (David, 2026-11-29: two lanes per hand). The
+ * middle divides the hands: the left hand plays the first two strips, the right hand the other two, and the height of
+ * the hand in whichever strip it is in sets that strip's CV out, 0 to 10 V:
  *
- *   the hand on the screen's left  -> CV1 (X1 on the panel), 0 to 10 V -> Oneiroi's supersaw volume jack
- *   the hand on the screen's right -> CV3 (X2 on the panel), 0 to 10 V -> Oneiroi's echo dry/wet mixer jack (2026-11-20; the filter cutoff before)
+ *   strip 1 -> CV1 (X1 on the panel)    strip 3 -> CV3 (X2)
+ *   strip 2 -> CV5 (Y1)                 strip 4 -> CV2 (Y2)
  *
- * A lane is 0 V with its hand's centre in the bottom END_STOP of the picture, 10 V in the top END_STOP, and in
- * proportion between (a hand's centre can't reach the very edge, so the end stops sit a little in). Only the height
- * counts; the middle of the picture divides the two hands. Like a fader let go of, a lane holds its value while its
- * hand goes unseen. The CV glides between detections.
+ * X1 and X2 keep the 20 Nov patch: the Oneiroi's supersaw volume and its echo dry/wet mixer jack.
+ *
+ * A strip is 0 V with its hand's centre in the bottom END_STOP of the picture, 10 V in the top END_STOP, and in
+ * proportion between (a hand's centre can't reach the very edge, so the end stops sit a little in). Like a fader let
+ * go of, a strip holds its value when its hand leaves it or goes unseen. BTN1 switches how a strip follows its hand:
+ * smooth, with a glide that is slow while the hand is still and quick while it moves; or 16 steps, which change only
+ * once the hand is clearly into the next one, with almost no glide.
  *
  * Head detection was tried and dropped for now (David, 2026-11-19): Espressif's fast face model found no face at
  * 2.5 m, and its 224x224 one found it in about half its runs at 68 ms each. The middle of the screen stands in for it.
  *
- * The screen shows a grey line down the middle, hands found in this picture in white, held hands in grey, and each
- * fader's level as a grey line across its half at the hand's height. The MENU encoder's push turns the screen off
- * and on again (David, 2026-11-20); the camera, the detector and the CV run on either way. The console prints, every 5 s, detections a
- * second, the model's time, how often each hand was found, and how high each hand went.
+ * The screen shows the camera picture with the strips' edges as grey lines, hands found in this picture in white, held
+ * hands in grey, and each strip's level as a grey line across it; after BTN1, one white square in the top left means
+ * smooth and two mean steps, for 3 s. The MENU encoder's push steps the screen on to the fader view (four slots and
+ * handles on black, no camera picture: David, 2026-11-29, a picture that may not glitch; the slots show 16 marks in
+ * steps), then off, then back to the camera picture. The camera, the detector and the CV run on whatever the screen
+ * shows. The console prints, every 5 s, detections a second, the model's time, how often each hand was found, and each
+ * strip's range.
  *
  * Pipeline: OV5647 1280x960 -> ISP -> RGB565 -> PPA: the middle 960x960 -> (a) 720x720 to the screen, a quarter
  * clockwise for the TLQ-SCREEN's panel, upright in the middle of the capture card's 1280x720 with black either side;
  * (b) 320x320, upright, to the detector when it is ready for another picture.
  *
  * The mode comes from the display's EDID, read through the bridge: 720x720 means the TLQ-SCREEN, and then only its exact
- * 720x720p60r2, in DVI, or nothing (apf: use nothing else); any other display gets true CEA 1280x720p60 in HDMI, the
- * timing the capture card locked to on 2026-10-29 (~/esp/p4_hdmi_test). No EDID, or one that doesn't read back whole:
- * nothing sent.
+ * 720x720p60r2, in DVI, or nothing (apf: use nothing else); any other display gets 800x600p60 if its EDID lists it,
+ * else 640x480p60, else true CEA 1280x720p60 (choose_mode). No EDID, or one that doesn't read back whole: nothing is
+ * sent, and Health plays on without a screen (David, 2026-11-29).
  *
  * The analogue board: LDO channel 4 at 3.3 V first (GPIO46-48 are in its bank), then the EEPROM must answer before
  * any other bus starts, then the DAC8568's start-up order (spec §15, requirement 3): every jack switch off, 0 V codes,
- * reference on, then each used channel's switch. Only CV1 and CV3 are switched on; the other jacks stay open.
+ * reference on, then each used channel's switch. Only the four strips' jacks are switched on; Z1 and Z2 stay open.
  */
 #include <fcntl.h>
 #include <inttypes.h>
@@ -66,13 +74,27 @@
 
 static const char *TAG = "gesture";
 
-// ---- the lanes
-#define LANE_CH_LEFT    0           // CV1, X1 on the panel: the hand on the screen's left
-#define LANE_CH_RIGHT   2           // CV3, X2 on the panel: the hand on the screen's right
+// ---- the strips: four faders across the picture; on the panel the left two jacks of each CV row
+#define STRIPS          4
+static const uint8_t STRIP_CH[STRIPS] = {0, 4, 2, 1};      // DAC channels (and jack switches): CV1, CV5, CV3, CV2
+static const char *const STRIP_JACK[STRIPS] = {"X1", "Y1", "X2", "Y2"};
+#define STRIP_HYST      6.0f        // detector pixels a hand's centre must pass a strip's edge by to change strip
 #define END_STOP        0.1f        // the bottom and top tenth of the picture: 0 V and 10 V
 #define LANE_VOLTS      10.0f
-#define SLEW_MS         50.0f       // the CV's glide between detections (a one-pole time constant)
 #define CV_TICK_MS      2
+// How a strip follows its hand, BTN1 switching between the two (David, 2026-11-29: "the glide delay looks on the long
+// side"; it was a fixed 50 ms time constant, 95 % of the way after 150 ms, on top of about 120 ms from camera to model).
+// Smooth: the 1€ filter's rule (Casiez et al., 2012). The glide's corner frequency rises with the hand's speed, so it
+// hides the detector's wobble while the hand is still and gets out of the way while it moves.
+#define FC_MIN_HZ       2.0f        // at rest: an 80 ms time constant
+#define FC_BETA         1.6f        // Hz more per V/s: 5 V/s, half the fader's travel a second, gives 10 Hz (16 ms)
+#define FC_MAX_HZ       25.0f       // 6 ms
+#define DC_HZ           2.0f        // the speed estimate's own smoothing
+// Steps: 16 levels from 0 to 10 V, 0.67 V apart. A level changes only once the hand is a quarter of a step into the
+// next, so the detector's wobble can't flick it back and forth, and the glide only takes the click off each step.
+#define STEPS           16
+#define STEP_HYST       0.25f
+#define STEP_TAU_MS     5.0f
 
 // ---- the screen and camera, as in firmware/p4_camera_screen
 #define I2C_SDA     7
@@ -148,7 +170,9 @@ static const int BOARD_PINS[] = {46, 33, 32, 47, 48, 3, 2, 5, 24, 25, 50, 49, 29
 #define TCA_CFG1        7
 #define OE_N            0x40                // TCA9555 P06: gate outputs disabled while high
 #define SW_MENU         0x20                // TCA9555 P15: SW6, the MENU encoder's push, low while pressed
-#define MENU_POLL_MS    20                  // Rev B has no INT line, so the push is polled
+#define SW_BTN1         0x10                // TCA9555 P14: SW5, BTN1, low while pressed
+#define MENU_POLL_MS    20                  // Rev B has no INT line, so the buttons are polled
+#define MODE_MARK_US    3000000             // after BTN1 the screen shows the mode for this long
 #define DAC_GAIN        8.5f
 #define DAC_OFFSET      (7.5f * 2.5f * 20 / 35)  // 10.714 V
 #define SPI_CONV_HZ     4000000
@@ -160,6 +184,7 @@ static const int BOARD_PINS[] = {46, 33, 32, 47, 48, 3, 2, 5, 24, 25, 50, 49, 29
 static esp_lcd_panel_handle_t panel;
 static esp_lcd_panel_lt8912b_io_t io;
 static void *fbs[NUM_FBS];
+static bool have_screen;                    // a display answered and the screen side started; else no screen at all
 static ppa_client_handle_t ppa;
 static int cam_fd = -1;
 static uint32_t cam_w, cam_h;
@@ -180,8 +205,17 @@ typedef struct {
 } scene_t;
 static portMUX_TYPE scene_lock = portMUX_INITIALIZER_UNLOCKED;
 static scene_t scene;                       // the latest detection, for the overlay
-static float lane_target[2];                // volts
-static bool lane_set[2];                    // each lane has had a hand at least once
+static float lane_target[STRIPS];           // volts
+static float lane_tau_ms[STRIPS] = {80, 80, 80, 80};  // each strip's glide time constant, set with its target
+static bool lane_set[STRIPS];               // each strip has had a hand at least once
+static volatile bool steps_mode;            // BTN1: false smooth, true 16 steps
+static volatile int64_t mode_mark_until;
+static volatile float lane_out[STRIPS];     // each strip's CV as it is now, glide and all, volts (for the fader view)
+
+// ---- what the screen shows; MENU steps through them
+enum { VIEW_CAMERA, VIEW_FADERS, VIEW_OFF, VIEWS };
+static const char *const VIEW_NAME[VIEWS] = {"the camera picture", "the faders only", "nothing (off)"};
+static volatile int screen_view = SCREEN_DARK ? VIEW_OFF : VIEW_CAMERA;
 
 // ---- the analogue board
 static bool board_ready;
@@ -466,24 +500,120 @@ static void draw_line(uint16_t *fb, int xa, int ya, int xb, int yb, uint16_t c)
 static void draw_scene(uint16_t *fb)
 {
     scene_t s;
+    float level[STRIPS];
+    bool set[STRIPS];
     taskENTER_CRITICAL(&scene_lock);
     s = scene;
+    for (int k = 0; k < STRIPS; k++) {
+        level[k] = lane_target[k];
+        set[k] = lane_set[k];
+    }
     taskEXIT_CRITICAL(&scene_lock);
     int xa, ya, xb, yb;
-    to_screen(DET / 2, 0, &xa, &ya);  // the middle, top to bottom of the picture
-    to_screen(DET / 2, DET - 1, &xb, &yb);
-    draw_line(fb, xa, ya, xb, yb, RGB565_GREY);
+    for (int k = 1; k < STRIPS; k++) {  // the strips' edges, top to bottom of the picture; the middle one divides the hands
+        to_screen(DET * k / STRIPS, 0, &xa, &ya);
+        to_screen(DET * k / STRIPS, DET - 1, &xb, &yb);
+        draw_line(fb, xa, ya, xb, yb, RGB565_GREY);
+    }
+    for (int k = 0; k < STRIPS; k++) {  // each strip's level, across the strip, once a hand has set it
+        if (set[k]) {
+            const float up = END_STOP + level[k] / LANE_VOLTS * (1 - 2 * END_STOP);
+            const int y = (int)((1 - up) * DET);
+            to_screen(DET * k / STRIPS, y, &xa, &ya);
+            to_screen(DET * (k + 1) / STRIPS - 1, y, &xb, &yb);
+            draw_line(fb, xa, ya, xb, yb, RGB565_GREY);
+        }
+    }
     for (int i = 0; i < 2; i++) {
         if (s.has_hand[i]) {
-            const int cy = (s.hand[i].y0 + s.hand[i].y1) / 2;
-            to_screen(i ? DET / 2 : 0, cy, &xa, &ya);  // the fader's level: across its half, at the hand's height
-            to_screen(i ? DET - 1 : DET / 2, cy, &xb, &yb);
-            draw_line(fb, xa, ya, xb, yb, RGB565_GREY);
             draw_box(fb, &s.hand[i], s.hand_live[i] ? RGB565_WHITE : RGB565_GREY);
+        }
+    }
+    // for a few seconds after BTN1: one white square in the picture's top left for smooth, two for steps
+    if (esp_timer_get_time() < mode_mark_until) {
+        for (int n = 0; n < (steps_mode ? 2 : 1); n++) {
+            for (int y = 12; y < 28; y++) {
+                for (int x = 0; x < 16; x++) {
+                    put(fb, mode->pic_x + 12 + 24 * n + x, y, RGB565_WHITE);
+                }
+            }
         }
     }
     // write the drawing back to PSRAM for the display DMA, and drop the lines so the next fill reads fresh
     esp_cache_msync(fb, FB_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
+}
+
+// ============================================================================ the fader view
+
+// The fader view (David, 2026-11-29): four fader slots with their handles on black, with no camera picture, so the
+// screen's share of the PSRAM is only its own scan-out. It keeps to one frame buffer and changes it in place: a
+// handle is erased and redrawn only when it moves.
+
+// a rectangle in the detectors' picture (u across, v down, 0 to DET), filled on the frame buffer; its corners go
+// through to_screen, so it lands where the camera picture would, turned for the TLQ-SCREEN
+static void fill_det(uint16_t *fb, int u0, int v0, int u1, int v1, uint16_t c)
+{
+    int xa, ya, xb, yb;
+    to_screen(u0, v0, &xa, &ya);
+    to_screen(u1, v1, &xb, &yb);
+    const int x0 = xa < xb ? xa : xb, x1 = xa < xb ? xb : xa, y0 = ya < yb ? ya : yb, y1 = ya < yb ? yb : ya;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            put(fb, x, y, c);
+        }
+    }
+}
+
+static int level_row(float volts)  // a level, in detector rows from the top
+{
+    return (int)lroundf((1 - (END_STOP + volts / LANE_VOLTS * (1 - 2 * END_STOP))) * DET);
+}
+
+// a strip's slot, with the 16 levels marked when the strips move in steps
+static void slot_draw(uint16_t *fb, int k, bool steps)
+{
+    const int uc = DET * (2 * k + 1) / (2 * STRIPS);
+    fill_det(fb, uc - 2, level_row(LANE_VOLTS), uc + 2, level_row(0), RGB565_GREY);
+    if (steps) {
+        for (int n = 0; n < STEPS; n++) {
+            const int v = level_row(LANE_VOLTS * n / (STEPS - 1));
+            fill_det(fb, uc - 8, v, uc + 8, v, RGB565_GREY);
+        }
+    }
+}
+
+static void faders_view(uint16_t *fb, bool fresh)
+{
+    static int drawn[STRIPS];       // each handle's row as drawn; -1 none
+    static bool drawn_steps;
+    const bool steps = steps_mode;
+    bool changed = false;
+    if (fresh || steps != drawn_steps) {
+        memset(fb, 0, FB_BYTES);
+        for (int k = 0; k < STRIPS; k++) {
+            slot_draw(fb, k, steps);
+            drawn[k] = -1;
+        }
+        drawn_steps = steps;
+        changed = true;
+    }
+    for (int k = 0; k < STRIPS; k++) {
+        const int v = level_row(lane_out[k]);
+        if (v == drawn[k]) {
+            continue;
+        }
+        const int uc = DET * (2 * k + 1) / (2 * STRIPS);
+        if (drawn[k] >= 0) {
+            fill_det(fb, uc - 20, drawn[k] - 5, uc + 20, drawn[k] + 5, 0);
+            slot_draw(fb, k, steps);
+        }
+        fill_det(fb, uc - 20, v - 5, uc + 20, v + 5, RGB565_WHITE);
+        drawn[k] = v;
+        changed = true;
+    }
+    if (changed) {
+        esp_cache_msync(fb, FB_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M);  // to PSRAM for the display DMA
+    }
 }
 
 // ============================================================================ the camera task
@@ -491,7 +621,7 @@ static void draw_scene(uint16_t *fb)
 // each camera frame: the middle square to the screen (and, when the detectors are ready, to them), then the overlay
 static void camera_task(void *arg)
 {
-    int next = 0, frames = 0;
+    int next = 0, frames = 0, last_view = -1;
     bool first = true;
     int64_t t0 = esp_timer_get_time();
     for (;;) {
@@ -508,17 +638,24 @@ static void camera_task(void *arg)
                 .block_offset_x = (cam_w - SQUARE) / 2, .block_offset_y = (cam_h - SQUARE) / 2,
                 .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
             },
-            .out = {
-                .buffer = fbs[next], .buffer_size = FB_BYTES, .pic_w = H_RES, .pic_h = V_RES,
-                .block_offset_x = mode->pic_x,  // the rest of the frame stays black
-                .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
-            },
-            // the PPA turns anticlockwise: 270 is a quarter clockwise, for the TLQ-SCREEN's panel
-            .rotation_angle = mode->turn ? PPA_SRM_ROTATION_ANGLE_270 : PPA_SRM_ROTATION_ANGLE_0,
-            .scale_x = (float)PIC / SQUARE, .scale_y = (float)PIC / SQUARE,
+            .out = {.srm_cm = PPA_SRM_COLOR_MODE_RGB565},
             .mode = PPA_TRANS_MODE_BLOCKING,
         };
-        esp_err_t err = ppa_do_scale_rotate_mirror(ppa, &srm);
+        // the camera picture goes to the screen only in the camera view; the detectors get theirs either way, and
+        // with no screen everything below runs as in the off view
+        const int view = have_screen ? screen_view : VIEW_OFF;
+        esp_err_t err = ESP_OK;
+        if (view == VIEW_CAMERA) {
+            srm.out.buffer = fbs[next];
+            srm.out.buffer_size = FB_BYTES;
+            srm.out.pic_w = H_RES;
+            srm.out.pic_h = V_RES;
+            srm.out.block_offset_x = mode->pic_x;  // the rest of the frame stays black
+            // the PPA turns anticlockwise: 270 is a quarter clockwise, for the TLQ-SCREEN's panel
+            srm.rotation_angle = mode->turn ? PPA_SRM_ROTATION_ANGLE_270 : PPA_SRM_ROTATION_ANGLE_0;
+            srm.scale_x = srm.scale_y = (float)PIC / SQUARE;
+            err = ppa_do_scale_rotate_mirror(ppa, &srm);
+        }
         if (err == ESP_OK && det_want) {
             // the same square, upright and a third the size, for the detectors
             srm.out.buffer = det_buf;
@@ -542,19 +679,31 @@ static void camera_task(void *arg)
             ESP_LOGE(TAG, "PPA failed: %s", esp_err_to_name(err));
             continue;
         }
-        draw_scene(fbs[next]);
-        // one of the panel's own buffers, so this is a swap at the next frame, not a copy
-        esp_lcd_panel_draw_bitmap(panel, 0, 0, H_RES, V_RES, fbs[next]);
-        next = (next + 1) % NUM_FBS;
+        if (view == VIEW_CAMERA) {
+            draw_scene(fbs[next]);
+            // one of the panel's own buffers, so this is a swap at the next frame, not a copy
+            esp_lcd_panel_draw_bitmap(panel, 0, 0, H_RES, V_RES, fbs[next]);
+            next = (next + 1) % NUM_FBS;
+        } else if (view == VIEW_FADERS) {
+            // the fader view keeps to fbs[0], changed in place, and swaps to it once on the way in
+            faders_view(fbs[0], last_view != VIEW_FADERS);
+            if (last_view != VIEW_FADERS) {
+                esp_lcd_panel_draw_bitmap(panel, 0, 0, H_RES, V_RES, fbs[0]);
+            }
+        }
+        last_view = view;
         if (first) {
-            esp_lcd_dpi_panel_set_pattern(panel, MIPI_DSI_PATTERN_NONE);  // the bars give way to the first picture
-            ESP_LOGI(TAG, "first camera frame on the screen");
+            if (have_screen) {
+                esp_lcd_dpi_panel_set_pattern(panel, MIPI_DSI_PATTERN_NONE);  // the bars give way to the first picture
+            }
+            ESP_LOGI(TAG, "first camera frame");
             first = false;
         }
         frames++;
         int64_t now = esp_timer_get_time();
         if (now - t0 >= 5000000) {
-            ESP_LOGI(TAG, "%.1f camera frames/s to the screen", frames * 1e6 / (now - t0));
+            ESP_LOGI(TAG, "%.1f camera frames/s; the screen shows %s", frames * 1e6 / (now - t0),
+                     have_screen ? VIEW_NAME[view] : "nothing (no screen)");
             frames = 0;
             t0 = now;
         }
@@ -565,12 +714,69 @@ static void camera_task(void *arg)
 
 static float centre_x(const box_t *b) { return (b->x0 + b->x1) * 0.5f; }
 
+// which strip a hand's centre is in, within its half: the strip it was last in, unless it is STRIP_HYST past the edge
+static int strip_of(int side, float cx, int last)
+{
+    const float edge = DET * (side ? 0.75f : 0.25f);
+    const int first = 2 * side;
+    if (last == first && cx < edge + STRIP_HYST) {
+        return first;
+    }
+    if (last == first + 1 && cx > edge - STRIP_HYST) {
+        return first + 1;
+    }
+    return cx < edge ? first : first + 1;
+}
+
+typedef struct {
+    int step;                               // steps: the level held, 0 to STEPS - 1; -1 before the first
+    float x, speed;                         // smooth: the last position (0 to 1) and the smoothed speed, V/s
+    int64_t t;                              // when the strip last had its hand; 0 never
+} strip_state_t;
+
+// a hand at position x (0 bottom to 1 top, after the end stops) in its strip: the strip's target volts, and its glide
+static void strip_follow(strip_state_t *st, float x, int64_t now, bool steps, float *volts, float *tau_ms)
+{
+    if (steps) {
+        if (st->step < 0 || x < (st->step - STEP_HYST) / STEPS || x > (st->step + 1 + STEP_HYST) / STEPS) {
+            const int n = (int)(x * STEPS);
+            st->step = n < 0 ? 0 : n > STEPS - 1 ? STEPS - 1 : n;
+        }
+        *volts = LANE_VOLTS * st->step / (STEPS - 1);
+        *tau_ms = STEP_TAU_MS;
+    } else {
+        const float dt = (now - st->t) / 1e6f;
+        float fc = FC_MAX_HZ;  // a hand just arrived in the strip: straight to it
+        if (st->t && dt > 0 && dt < 0.5f) {
+            const float raw = fabsf(x - st->x) * LANE_VOLTS / dt;
+            st->speed += (1 - expf(-2 * (float)M_PI * DC_HZ * dt)) * (raw - st->speed);
+            fc = fminf(FC_MIN_HZ + FC_BETA * st->speed, FC_MAX_HZ);
+        } else {
+            st->speed = 0;
+        }
+        *volts = LANE_VOLTS * x;
+        *tau_ms = 1000 / (2 * (float)M_PI * fc);
+    }
+    st->x = x;
+    st->t = now;
+}
+
 static void detect_task(void *arg)
 {
     detect_init();
     int runs = 0, found[2] = {0, 0};
     int64_t hand_us = 0;
-    float lo[2] = {INFINITY, INFINITY}, hi[2] = {0, 0};
+    float lo[STRIPS], hi[STRIPS];
+    for (int k = 0; k < STRIPS; k++) {
+        lo[k] = INFINITY;
+        hi[k] = -1;
+    }
+    strip_state_t ss[STRIPS];
+    for (int k = 0; k < STRIPS; k++) {
+        ss[k] = (strip_state_t){.step = -1};
+    }
+    int hand_strip[2] = {-1, -1};
+    bool was_steps = steps_mode;
     int64_t report = esp_timer_get_time();
     scene_t s = {0};  // the hands persist from picture to picture, held until found again
     for (;;) {
@@ -595,39 +801,53 @@ static void detect_task(void *arg)
                 found[side]++;
             }
         }
-        float target[2];
+        // each live hand: its strip, then that strip's target and glide; the other strips hold
+        const bool steps = steps_mode;
+        if (steps != was_steps) {
+            for (int k = 0; k < STRIPS; k++) {
+                ss[k].step = -1;  // steps start from where each hand is now
+            }
+            was_steps = steps;
+        }
+        int strip[2] = {-1, -1};
+        float volts[2] = {0, 0}, tau[2] = {0, 0};
         for (int i = 0; i < 2; i++) {
             if (s.hand_live[i]) {
+                strip[i] = hand_strip[i] = strip_of(i, centre_x(&s.hand[i]), hand_strip[i]);
                 const float up = 1 - (s.hand[i].y0 + s.hand[i].y1) * 0.5f / DET;  // 0 bottom, 1 top
-                lo[i] = fminf(lo[i], up);
-                hi[i] = fmaxf(hi[i], up);
-                const float x = (up - END_STOP) / (1 - 2 * END_STOP);
-                target[i] = LANE_VOLTS * (x < 0 ? 0 : x > 1 ? 1 : x);
+                lo[strip[i]] = fminf(lo[strip[i]], up);
+                hi[strip[i]] = fmaxf(hi[strip[i]], up);
+                float x = (up - END_STOP) / (1 - 2 * END_STOP);
+                x = x < 0 ? 0 : x > 1 ? 1 : x;
+                strip_follow(&ss[strip[i]], x, now, steps, &volts[i], &tau[i]);
             }
         }
         taskENTER_CRITICAL(&scene_lock);
         scene = s;
         for (int i = 0; i < 2; i++) {
-            if (s.hand_live[i]) {
-                lane_target[i] = target[i];
-                lane_set[i] = true;
+            if (strip[i] >= 0) {
+                lane_target[strip[i]] = volts[i];
+                lane_tau_ms[strip[i]] = tau[i];
+                lane_set[strip[i]] = true;
             }
         }
         taskEXIT_CRITICAL(&scene_lock);
 
         if (now - report >= 5000000) {
-            ESP_LOGI(TAG, "%.1f detections/s; hands %.0f ms; left hand found in %d%%, right in %d%%",
-                     runs * 1e6 / (now - report), hand_us / 1000.0 / runs, 100 * found[0] / runs, 100 * found[1] / runs);
-            for (int i = 0; i < 2; i++) {
-                const int cv = i ? LANE_CH_RIGHT + 1 : LANE_CH_LEFT + 1;
-                if (hi[i] > 0) {
-                    ESP_LOGI(TAG, "  %s lane (CV%d): %.0f%% to %.0f%% of the way up (0 V at %.0f%%, 10 V at %.0f%%)",
-                             i ? "right" : "left", cv, 100 * lo[i], 100 * hi[i], 100 * END_STOP, 100 * (1 - END_STOP));
+            ESP_LOGI(TAG, "%.1f detections/s; hands %.0f ms; left hand found in %d%%, right in %d%%; %s",
+                     runs * 1e6 / (now - report), hand_us / 1000.0 / runs, 100 * found[0] / runs, 100 * found[1] / runs,
+                     steps ? "16 steps" : "smooth");
+            for (int k = 0; k < STRIPS; k++) {
+                if (hi[k] >= 0) {
+                    ESP_LOGI(TAG, "  strip %d (%s, CV%d): %.0f%% to %.0f%% of the way up (0 V at %.0f%%, 10 V at %.0f%%)",
+                             k + 1, STRIP_JACK[k], STRIP_CH[k] + 1, 100 * lo[k], 100 * hi[k], 100 * END_STOP,
+                             100 * (1 - END_STOP));
                 } else {
-                    ESP_LOGI(TAG, "  %s lane (CV%d): no hand found, holding", i ? "right" : "left", cv);
+                    ESP_LOGI(TAG, "  strip %d (%s, CV%d): no hand in it, holding %.1f V", k + 1, STRIP_JACK[k],
+                             STRIP_CH[k] + 1, lane_set[k] ? lane_target[k] : 0.0f);
                 }
-                lo[i] = INFINITY;
-                hi[i] = 0;
+                lo[k] = INFINITY;
+                hi[k] = -1;
             }
             runs = found[0] = found[1] = 0;
             hand_us = 0;
@@ -715,35 +935,43 @@ static bool board_start(void)
     }
     dac_frame(0x090A0000);          // 3. internal reference on: flexible mode, always on
     vTaskDelay(pdMS_TO_TICKS(10));  // 4. settle
-    // 5 and 6: the lanes hold 0 V, then their switches close
-    if (!tca_write(TCA_OUT0, OE_N | 1 << LANE_CH_LEFT | 1 << LANE_CH_RIGHT)) {
+    // 5 and 6: the strips hold 0 V, then their switches close
+    uint8_t sw = OE_N;
+    for (int k = 0; k < STRIPS; k++) {
+        sw |= 1 << STRIP_CH[k];
+    }
+    if (!tca_write(TCA_OUT0, sw)) {
         return false;
     }
     return true;
 }
 
-// each lane glides to its target, and holds it while its hand goes unseen; 0 V until it has first had one
+// each strip glides to its target with the glide its last detection set, and holds it while no hand is in it; 0 V
+// until a hand has first been in it
 static void cv_task(void *arg)
 {
-    static const uint8_t ch[2] = {LANE_CH_LEFT, LANE_CH_RIGHT};
-    const float k = 1 - expf(-CV_TICK_MS / SLEW_MS);
-    float v[2] = {0, 0};
-    uint16_t last[2] = {cv_code(0), cv_code(0)};
+    float v[STRIPS] = {0};
+    uint16_t last[STRIPS];
+    for (int k = 0; k < STRIPS; k++) {
+        last[k] = cv_code(0);
+    }
     TickType_t wake = xTaskGetTickCount();
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(CV_TICK_MS));
-        float target[2];
+        float target[STRIPS], tau[STRIPS];
         taskENTER_CRITICAL(&scene_lock);
-        for (int i = 0; i < 2; i++) {
-            target[i] = lane_set[i] ? lane_target[i] : 0;
+        for (int k = 0; k < STRIPS; k++) {
+            target[k] = lane_set[k] ? lane_target[k] : 0;
+            tau[k] = lane_tau_ms[k];
         }
         taskEXIT_CRITICAL(&scene_lock);
-        for (int i = 0; i < 2; i++) {
-            v[i] += k * (target[i] - v[i]);
-            const uint16_t code = cv_code(v[i]);
-            if (code != last[i]) {
-                dac_write(ch[i], code);
-                last[i] = code;
+        for (int k = 0; k < STRIPS; k++) {
+            v[k] += (1 - expf(-CV_TICK_MS / tau[k])) * (target[k] - v[k]);
+            lane_out[k] = v[k];
+            const uint16_t code = cv_code(v[k]);
+            if (code != last[k]) {
+                dac_write(STRIP_CH[k], code);
+                last[k] = code;
             }
         }
     }
@@ -760,11 +988,13 @@ static bool screen_output(bool on)
     return ok;
 }
 
-// the MENU push turns the screen off and on: a press is two reads in a row low, a release two high
+// The buttons, a press being two reads in a row low and a release two high. The MENU push steps the screen through
+// the camera picture, the faders only, and off; BTN1 switches the strips between smooth and 16 steps.
 static void menu_task(void *arg)
 {
-    bool on = !SCREEN_DARK, down = false;
-    int n = 0;
+    static const uint8_t MASK[2] = {SW_MENU, SW_BTN1};
+    bool down[2] = {false, false};
+    int n[2] = {0, 0};
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(MENU_POLL_MS));
         const uint8_t reg = TCA_IN1;
@@ -772,14 +1002,35 @@ static void menu_task(void *arg)
         if (i2c_master_transmit_receive(dev_tca, &reg, 1, &in1, 1, 20) != ESP_OK) {
             continue;
         }
-        const bool raw = !(in1 & SW_MENU);
-        if (raw == down) {
-            n = 0;
-        } else if (++n >= 2) {
-            down = raw;
-            n = 0;
-            if (down && screen_output(!on)) {
-                on = !on;
+        for (int b = 0; b < 2; b++) {
+            const bool raw = !(in1 & MASK[b]);
+            if (raw == down[b]) {
+                n[b] = 0;
+                continue;
+            }
+            if (++n[b] < 2) {
+                continue;
+            }
+            down[b] = raw;
+            n[b] = 0;
+            if (!down[b]) {
+                continue;
+            }
+            if (b == 0 && !have_screen) {
+                ESP_LOGI(TAG, "MENU: no screen (restart Health with one connected)");
+            } else if (b == 0) {
+                const int v = (screen_view + 1) % VIEWS;
+                if (v == VIEW_OFF) {
+                    screen_output(false);
+                } else if (screen_view == VIEW_OFF) {
+                    screen_output(true);
+                }
+                screen_view = v;
+                ESP_LOGI(TAG, "MENU: the screen shows %s", VIEW_NAME[v]);
+            } else {
+                steps_mode = !steps_mode;
+                mode_mark_until = esp_timer_get_time() + MODE_MARK_US;
+                ESP_LOGI(TAG, "BTN1: the strips now %s", steps_mode ? "move in 16 steps, 0.67 V apart" : "glide smoothly");
             }
         }
     }
@@ -802,8 +1053,9 @@ void app_main(void)
     board_ready = ldo4_err == ESP_OK && board_start();
     if (board_ready) {
         xTaskCreatePinnedToCore(cv_task, "cv", 3072, NULL, 6, NULL, 1);
-        ESP_LOGI(TAG, "CV out, vertical faders: the hand on the screen's left -> CV1 (X1), on the right -> CV3 (X2); "
-                 "0 V at %.0f%% of the way up, 10 V at %.0f%%", 100 * END_STOP, 100 * (1 - END_STOP));
+        ESP_LOGI(TAG, "CV out, four faders across: strips 1-4 -> %s, %s (left hand), %s, %s (right hand); "
+                 "0 V at %.0f%% of the way up, 10 V at %.0f%%; smooth (BTN1: 16 steps)", STRIP_JACK[0], STRIP_JACK[1],
+                 STRIP_JACK[2], STRIP_JACK[3], 100 * END_STOP, 100 * (1 - END_STOP));
     }
 
     i2c_master_bus_handle_t bus = NULL;
@@ -812,19 +1064,21 @@ void app_main(void)
         .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
     };
     ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus));
+    // The screen is a development aid, so Health plays without one (David, 2026-11-29): no bridge, no EDID, or a
+    // screen side that fails to start, and the camera, the detector and the CV run on with nothing sent to a display.
     if (i2c_master_probe(bus, LT8912B_IO_I2C_MAIN_ADDRESS, 50) != ESP_OK) {
         ESP_LOGE(TAG, "LT8912B not found: check the display ribbon. Nothing sent");
-        return;
+    } else if ((mode = choose_mode(bus)) != NULL) {
+        if (screen_start(bus) == ESP_OK) {
+            have_screen = true;
+        } else {
+            ESP_LOGE(TAG, "the screen side failed to start");
+        }
     }
-    mode = choose_mode(bus);
-    if (!mode) {
-        return;
-    }
-    if (screen_start(bus) != ESP_OK) {
-        ESP_LOGE(TAG, "the screen side failed to start");
-        return;
-    }
-    if (SCREEN_DARK) {
+    if (!have_screen) {
+        screen_view = VIEW_OFF;
+        ESP_LOGW(TAG, "no screen: the camera, the detector and the CV run without one (restart Health to look again)");
+    } else if (SCREEN_DARK) {
         screen_output(false);  // SCREEN_DARK: starts dark; the camera and detector run, and MENU turns it on
     } else {
         esp_lcd_dpi_panel_set_pattern(panel, MIPI_DSI_PATTERN_BAR_VERTICAL);
@@ -833,13 +1087,13 @@ void app_main(void)
     }
     if (board_ready) {
         xTaskCreatePinnedToCore(menu_task, "menu", 3072, NULL, 3, NULL, 1);
-        ESP_LOGI(TAG, "MENU push: the screen off and on");
+        ESP_LOGI(TAG, "MENU push: camera picture, faders only, off; BTN1: smooth or 16 steps");
     }
 
     ppa_client_config_t ppa_cfg = {.oper_type = PPA_OPERATION_SRM};
     ESP_ERROR_CHECK(ppa_register_client(&ppa_cfg, &ppa));
     if (camera_start(bus) != ESP_OK) {
-        ESP_LOGE(TAG, "camera failed to start: the bars stay");
+        ESP_LOGE(TAG, "camera failed to start: no detection%s", have_screen ? "; the bars stay" : "");
         return;
     }
     camera_mains_50hz(bus);
