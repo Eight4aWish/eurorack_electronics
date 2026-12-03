@@ -60,7 +60,7 @@ Or open `tools/visualizer/index.html` directly in a browser if you don't need mo
 
 ### `tools/noise_test/`
 
-The noise comparison of five audio boards (the old Boy, Boy Rev A, the stock and OLED patch.inits, the hand-built Seed module) with the screen off, still and redrawing: `record.py` records a run through the ES-10, `analyse.py` turns it into A-weighted noise, hum, spurs and the input's share. Method, what to plug and the procedure: [`docs/noise_test.md`](docs/noise_test.md). The test firmware is in `eurorack_daisy_patch_init/noise_test` and `eurorack_modules/src/noise_test`.
+The noise comparison of five audio boards (the hand-built Move companion, Boy Rev A, the stock and OLED patch.inits, the hand-built Seed module) with the screen off, still and redrawing: `record.py` records a run through the ES-10, `analyse.py` turns it into A-weighted noise, hum, spurs and the input's share. Method, what to plug and the procedure: [`docs/noise_test.md`](docs/noise_test.md). The test firmware is in `eurorack_daisy_patch_init/noise_test` and `eurorack_modules/src/noise_test`.
 
 ### `tools/schematic/`
 

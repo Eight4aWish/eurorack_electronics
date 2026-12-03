@@ -11,7 +11,7 @@ power, the position and the cables are the same for each:
 
 | Board | Short name | Codec | Screen | Test firmware |
 |---|---|---|---|---|
-| The old Boy (retired 2026-11-05): Teensy 4.1 on a Teensy Audio Shield | `oldboy` | SGTL5000 | none left | `eurorack_modules`, env `noise_oldboy` |
+| The hand-built Move companion (retired 2026-11-05): Teensy 4.1 on a Teensy Audio Shield | `oldboy` | SGTL5000 | none left | `eurorack_modules`, env `noise_oldboy` |
 | Boy Rev A: Teensy 4.1 on the analogue board Rev A | `boy` | PCM3060 | 128x32 SSD1306, I2C 400 kHz | `eurorack_modules`, env `noise_boy` |
 | The stock patch.init | `patchsm` | Patch SM's | none | `eurorack_daisy_patch_init/noise_test`, `BOARD=patchsm` |
 | The patch.init with the OLED | `patchsm_oled` | Patch SM's | 64x48 SSD1306, soft I2C on A2/A3 | `BOARD=patchsm OLED=1` |
@@ -19,8 +19,8 @@ power, the position and the cables are the same for each:
 
 ## Decided (David, 2026-11-11)
 
-- **The old Boy and Boy Rev A** are the two Boys. Rev B is still on order.
-- **Three screen states:** off, still, redrawing. The old Boy's screen is gone, so it has off only.
+- **The hand-built Move companion and Boy Rev A** are the two Teensy 4.1 boards. Rev B is still on order.
+- **Three screen states:** off, still, redrawing. The hand-built Move companion's screen is gone, so it has off only.
 - **48 kHz and 48-sample blocks on every board**, "feels fairest": the hardware compared, not each
   board's own rate. The audio block rate is then 1 kHz everywhere.
 - **The inputs are fed silence from the ES-10**, ordinary cables rather than a shorting plug.
@@ -53,7 +53,7 @@ starts by itself at power-on:
 
 **Only audio and the screen run.** There is no ADC, CV or encoder scanning and no LED, so nothing else
 on a board draws current on a schedule of its own. Boy's board is set up by `board::begin()`, as Boy
-sets it: jack switches off, DAC at 0 V. The old Boy's SGTL5000 is set as the old Boy set it: line in
+sets it: jack switches off, DAC at 0 V. The hand-built Move companion's SGTL5000 is set as the hand-built Move companion set it: line in
 at 6, line out at 14, ADC high-pass frozen. It is set to 48 kHz, which Teensy's driver doesn't do
 by itself.
 
@@ -64,7 +64,7 @@ by itself.
 | From | To |
 |---|---|
 | ES-10 **OUT 1** | the module's audio **in L** |
-| ES-10 **OUT 2** | the module's audio **in R** (the old Boy, Boy and the patch.inits are stereo in) |
+| ES-10 **OUT 2** | the module's audio **in R** (the hand-built Move companion, Boy and the patch.inits are stereo in) |
 | the module's audio **out L** | ES-10 **IN 1** |
 | the module's audio **out R** | ES-10 **IN 2** |
 
@@ -134,7 +134,7 @@ left channel. Right matches within 0.5 dB except where noted. The takes agreed w
 | patch.init, stock | −95.5 | −98.9 | −91.7 | −94.0 | −120 | 17.4 Vpp |
 | patch.init, OLED | −95.7 | −99.5 | −91.8 | −94.1 | −120 | 17.2 Vpp |
 | Boy Rev A | −94.1 | −96.3 | **−93.0** | **−99.5** | −118 | 19.3 Vpp |
-| old Boy | −90.7 | −91.6 | −76.8 | −77.0 | −107 (R −102) | 9.9 Vpp (R 8.0) |
+| Move companion | −90.7 | −91.6 | −76.8 | −77.0 | −107 (R −102) | 9.9 Vpp (R 8.0) |
 | Seed module | −89.0 | −89.6 | −85.3 | −87.8 | **−93** | 34.6 Vpp |
 
 **What the screen costs,** on the output only:
@@ -146,11 +146,11 @@ left channel. Right matches within 0.5 dB except where noted. The takes agreed w
 | Seed module | **+11.1 dB** (R +6.0) | +11.4 dB (R +6.9) | **6.2 kHz −80** |
 
 **Readings:**
-- **The question from 6 Nov, is audio through Rev A cleaner than through the old boards?** Than the old
-  Boy and the Seed module, clearly. Than the patch.init, no: once the gains are taken into account (below)
+- **The question from 6 Nov, is audio through Rev A cleaner than through the old boards?** Than the hand-built
+  Move companion and the Seed module, clearly. Than the patch.init, no: once the gains are taken into account (below)
   they are on a par, Rev A 1.3 dB behind. As heard at the output, Rev A reads quietest input to output
   (−93.0 dB), because the patch.init's +2.9 dB of gain lifts its noise along with the signal.
-- **The old Boy's through figure is its line-level input:** the input is gained up to the output.
+- **The hand-built Move companion's through figure is its line-level input:** the input is gained up to the output.
   Its two outputs also differ in level (9.9 against 8.0 Vpp), with more hum on the right.
 - **The Seed module's screen is the biggest effect found.** Switching the panel on costs 6–11 dB,
   dominated by a 6.2 kHz line about 30 dB above the patch.init's equivalent. Redrawing is no worse than
@@ -203,7 +203,7 @@ signal going in, the fair way to compare audio passing through.
 | patch.init, OLED | +2.8 dB | **−94.6** | −96.9 |
 | Boy Rev A | +0.3 dB | −93.3 | **−99.8** |
 | Seed module | +0.6 dB | −85.9 | −88.4 |
-| old Boy (R) | +10.4 dB as read | −87.9 | −88.1 |
+| Move companion (R) | +10.4 dB as read | −87.9 | −88.1 |
 
 **Readings, corrected by the gains:**
 - **Withdrawn 2026-11-20 (see "Rev A's input figure was flattered" below):** ~~For audio passing through, Boy
@@ -222,7 +222,7 @@ signal going in, the fair way to compare audio passing through.
   mode swaps them back, and Chordal sums them; only this test firmware, copying straight through, showed
   it. This was the first bench check of that map, and it holds: inputs swapped, outputs straight. **The
   Seed's is undocumented,** on a hand-wired board.
-- **The old Boy's left input is miswired on the module** (David): both inputs reach its right channel and
+- **The hand-built Move companion's left input is miswired on the module** (David): both inputs reach its right channel and
   the left gets almost nothing, 58.6 dB down. Its right channel's +10.4 dB was read with both ES-10 outputs on
   one input, which halves each tone, so its true gain is likely nearer +16 dB. That fits a line-level input
   brought up to a Eurorack output.
@@ -250,12 +250,12 @@ only the layout differs. The difference is in the test firmware, not the boards:
   of hiss on a 10 Vpp signal: a trade, not a fault.
 - **Rev A's corrected figure, estimated:** out only (−94.1) plus Health's input hiss at Rev A's gain
   (−92.8) gives through −90.4, **per signal in about −90.7**: 4 dB behind the patch.init, ahead of the
-  old Boy (−87.9) and the Seed (−85.9), and the same as Health (−90.4). Measured the same evening:
+  hand-built Move companion (−87.9) and the Seed (−85.9), and the same as Health (−90.4). Measured the same evening:
   "Rev A at 24 bits", below.
 - **In use, Boy's modes run the same 16-bit path** (`warps_mode.cpp` and `chordal_mode.cpp` use
   `AudioInputI2S`). With a signal present, the 16 bits add their own quantisation noise, about −95 dB
   A-weighted against 10 Vpp, rather than deleting the hiss. Health's firmware isn't limited this way.
-- **The old Boy and the Chaos** went through the same 16-bit library, but their input hiss, behind line-level
+- **The hand-built Move companion and the Chaos** went through the same 16-bit library, but their input hiss, behind line-level
   gain, is far above one step, so their figures stand. The Daisy boards' are 24-bit.
 
 Absolute levels may be about 1 dB out (the ES-10 calibration); comparisons between boards are not
@@ -336,7 +336,7 @@ through the two leads that fed Health, laid along their route, no module, rack o
 | Boy Rev A, 16-bit test firmware (input flattered) | +0.3 dB | −93.3 | −99.8 | −96.3 | −118 |
 | Boy Rev A, 24-bit (20 Nov) | +0.3 dB | −89.8 / −90.9 | −91.7 / −93.5 | −96.5 | −118 |
 | Health (idle), in place | +0.3 / +0.5 dB | −90.4 | −93.1 | −95.2 | −106 |
-| old Boy (R) | +10.4 dB as read | −87.9 | −88.1 | −92.2 | −102 |
+| Move companion (R) | +10.4 dB as read | −87.9 | −88.1 | −92.2 | −102 |
 | Seed module | +0.6 dB | −85.9 | −88.4 | −89.6 | −93 |
 
 **Readings:**
@@ -345,7 +345,7 @@ through the two leads that fed Health, laid along their route, no module, rack o
 - **Its input is as the codec's datasheet predicts:** −93.1 referred to the input. It read 7 dB noisier than
   Rev A's −99.8, but Rev A's figure was flattered by its 16-bit test firmware ("Rev A's input figure was
   flattered", above): the circuits are the same. Audio passing through comes out at −90.4 per signal in,
-  4.2 dB behind the patch.init (its smaller input range), 2.5 dB ahead of the old Boy and 4.5 dB ahead of
+  4.2 dB behind the patch.init (its smaller input range), 2.5 dB ahead of the hand-built Move companion and 4.5 dB ahead of
   the Seed, far below hearing.
 - **The hum, −106 dB, is Health's or its slot's,** 12 dB over Rev A's. The leads are cleared by the loopback
   and the laptop by the re-run, and it's the same in every state. Telling Health from its place in the rack
