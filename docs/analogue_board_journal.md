@@ -258,11 +258,11 @@ wiring blocks carry a silkscreen label. Image 18.
 **15. Rev A arrives: bring-up, and the first module, Boy (27 Oct to 1 Nov).**
 
 **What to build first (27 Oct).** With the boards in the post, David picked the first panel:
-the hand-built Move companion's, with one change. *"i did wonder whether the discrete button/pot could be combined into a
+Move companion's, with one change. *"i did wonder whether the discrete button/pot could be combined into a
 push encoder. That would leave the pot position free for, say, another gate out/drum or TRS midi
 in."* That became
 **Boy2**, renamed plain **Boy** on 1 Nov because the name had never been used outside these repos:
-the hand-built Move companion's panel and screen, a push encoder (a Bourns PEC11R) for the button and pot 1, and
+Move companion's panel and screen, a push encoder (a Bourns PEC11R) for the button and pot 1, and
 TRS MIDI in. Looking at the wires the panel would need, he was blunt about why there were so
 many: *"the spaghetti of wiring is my poor Rev A planning."*
 
@@ -459,8 +459,7 @@ The moments, and what can show each one:
     rotation.
   - **Order files** are in `hardware/analogue_board/pico_revb/fab/`. Ordered 3 Nov: 5
     boards, 2 assembled, OSP, USD 305.58 for the PCBs and assembly.
-- **Boy's firmware.** Started 1 Nov in `eurorack_modules`. It took over `teensy_move`, and the hand-built
-  Move companion's code became `teensy_move_old`. The mode is chosen at power-on. Mode 1, the Move companion,
+- **Boy's firmware.** Started 1 Nov in `eurorack_modules`. It took over `teensy_move`, and Move companion's code became `teensy_move_old`. The mode is chosen at power-on. Mode 1, the Move companion,
   works on the bench, all but TRS MIDI in, which isn't tried yet. Warps and other two-input
   processing are to come.
 - **Calibration:** the CV outputs, about 1.8% low, kept in the EEPROM.

@@ -7,7 +7,7 @@ built module. Where something is from the design only and not yet seen on the be
 
 **Names.** The module was called Boy2 during the bring-up, and is now just **Boy** (David,
 2026-11-01; the name was never used outside these repos). The earlier Boy, on its own hand-built
-hardware, is **the hand-built Move companion**, retired on 2026-11-05: its firmware is at the tag `teensy-move-old-final` in
+hardware, is **Move companion**, retired on 2026-11-05: its firmware is at the tag `teensy-move-old-final` in
 `eurorack_modules`.
 
 **Sources, in order of authority:**
@@ -38,9 +38,9 @@ hardware, is **the hand-built Move companion**, retired on 2026-11-05: its firmw
   carrier, David, 2026-11-04); tracking and calibration are for later.
   Chordal, now mode 2, went on Boy on 2026-11-05 and works from MIDI. Parasites' modes in Warps are flashed, and
   most aren't tried yet.
-  It's ported from the hand-built Move companion's firmware, but the hand-built Move companion's chips and
-  pins are all different: see [Porting from the hand-built Move companion](#porting-from-the-hand-built-move-companion).
-- **It took over `teensy_move`** (David, 2026-11-01). The hand-built Move companion was retired on 2026-11-05
+  It's ported from Move companion's firmware, but Move companion's chips and
+  pins are all different: see [Porting from Move companion](#porting-from-move-companion).
+- **It took over `teensy_move`** (David, 2026-11-01). Move companion was retired on 2026-11-05
   (David), with its code at the tag `teensy-move-old-final`.
 - **Its given job:** the Move companion. It takes the Move's three gate and pitch voices, two drum
   triggers, clock and reset into the rack. Move audio doesn't need to come in through Boy.
@@ -178,8 +178,8 @@ Boy has no pots.
 
 ## Boy: what is wired where
 
-The panel is the hand-built Move companion's, fitted to the n8synth 10HP deck: a push encoder replaces the button and
-pot 1, and TRS MIDI in replaces the hand-built Move companion's USB-only input. The full wire list is in stage 8 of
+The panel is Move companion's, fitted to the n8synth 10HP deck: a push encoder replaces the button and
+pot 1, and TRS MIDI in replaces Move companion's USB-only input. The full wire list is in stage 8 of
 the bring-up plan, and the [wiring map](analogue_board_bringup/wiring_map.html) draws it batch by batch. That's
 a copy kept in the repo; open it in a browser.
 
@@ -203,10 +203,10 @@ a copy kept in the repo; open it in a browser.
 - **4 counts per detent, clockwise counts up.**
 - The A contact bounces, about two edges a click, and the filter absorbs it.
 
-**Screen:** the same 128×32 SSD1306 that was in the hand-built Move companion. Drive it as
+**Screen:** the same 128×32 SSD1306 that was in Move companion. Drive it as
 `Adafruit_SSD1306(128, 32, &Wire, -1, 400000, 400000)`. Driven as 128×64, it shows only every other
 row. The last two arguments matter: by default the library sets the bus back to 100 kHz after each
-of its transfers, which left the hand-built Move companion's screen at a quarter of its intended speed. The screen
+of its transfers, which left Move companion's screen at a quarter of its intended speed. The screen
 shares the I2C bus with the expander that reads the encoder's push, so keep updates partial: Boy
 sends a changed row in 32-byte pieces, one per pass of the loop.
 
@@ -228,20 +228,20 @@ eurorack_modules `docs/TEENSY_MOVE.md`:
 | Audio loopback | out to in: 9.9 Vpp read of the 10 sent, inverted, both channels |
 | MIDI in | clean at 31 250 baud: note pairs and a 120 BPM clock with no garbled bytes |
 
-## Porting from the hand-built Move companion
+## Porting from Move companion
 
-The hand-built Move companion here includes its Teensy Expander, the 6HP companion that carries voices 3–4 and the
+Move companion here includes its Teensy Expander, the 6HP companion that carries voices 3–4 and the
 drums.
 
-| | The hand-built Move companion (`eurorack_modules`, tag `teensy-move-old-final`) | Boy on Rev A |
+| | Move companion (`eurorack_modules`, tag `teensy-move-old-final`) | Boy on Rev A |
 |---|---|---|
 | Audio | SGTL5000 audio shield, `AudioControlSGTL5000`. Its line-in gain suits the Move's line-level output, which it sends on at Eurorack level | PCM3060, no control object; inputs inverted. Scaled for Eurorack audio (10 Vpp nominal). Line-level sources come in through another module |
 | Voices | four, on MIDI ch 1–4: gate, pitch and mod each | three: gate and pitch each, **no mod**. Ch 4 has no jacks |
-| CV | four MCP4822s, eight outputs (pitch and mod × 4). Two on the hand-built Move companion (CS 33, 34); two on the Expander, selected through its 595's Q6 and Q7 | DAC8568 on SPI-A, its start-up order, and a TCA9555 switch per jack. Six outputs: three pitches and three gates |
+| CV | four MCP4822s, eight outputs (pitch and mod × 4). Two on Move companion (CS 33, 34); two on the Expander, selected through its 595's Q6 and Q7 | DAC8568 on SPI-A, its start-up order, and a TCA9555 switch per jack. Six outputs: three pitches and three gates |
 | Pitch range | −3.0 to +6.6 V, note 36 at 0 V | about ±5.3 V: with the same law, notes above about 99 clip |
 | Gates | gates 1–2 on pins 40 and 38; gates 3–4 on the Expander's 595 (Q1, Q0). All through 74HCT14 inverters: low at the pin is high at the jack | DAC8568 channels: a gate is a voltage written to the DAC, +5 V under its +5.3 V top |
 | Clock, reset | pins 39 and 37, inverted the same way | GOUT1 and GOUT4 through the 74HCT595 on SPI-B, not inverted (1 = +5 V); OE through the TCA9555 |
-| Drums | four, ch 10 notes 36–39, 500 µs pulses, on the Expander's 74HC595 (latch 32, Q2–Q5), inverted | two: drum1 on GOUT3 and drum2 on GOUT2, notes 36 and 37 by the hand-built Move companion's numbering |
+| Drums | four, ch 10 notes 36–39, 500 µs pulses, on the Expander's 74HC595 (latch 32, Q2–Q5), inverted | two: drum1 on GOUT3 and drum2 on GOUT2, notes 36 and 37 by Move companion's numbering |
 | Mod | per channel, from velocity, CC#42 or a pot, last actuator wins | no jacks |
 | Pots | four, by `analogRead`: Mod 1–4 on the STATUS page, the four FX settings on the FX page | none: the encoder replaces the button and pot 1 |
 | Button | pin 2, `INPUT_PULLUP` | encoder push on TCA9555 SW6. **Pin 2 is now GIN1, the encoder's B** |
@@ -249,11 +249,11 @@ drums.
 | MIDI | USB MIDI only (`USB_MIDI_SERIAL`), its link to the Move, forced to full speed for hubs in `setup()` | USB MIDI still, plus TRS MIDI in on Serial1 |
 | Calibration | `calib_static.h`: gain and offset per channel | the EEPROM at 0x1C00: a point per volt per channel, -5 to +5 V, by loopback through the ADC after a meter sets it (eurorack_modules `calib_mode.cpp`, 2026-11-21, not yet run on the bench) |
 
-**None of the hand-built Move companion's pin numbers carry over.** Pins 32–34 and 40 aren't connected on Rev A,
+**None of Move companion's pin numbers carry over.** Pins 32–34 and 40 aren't connected on Rev A,
 and 37–39 now carry SPI-B.
 
-**Features the hand-built Move companion had and later dropped,** in its history in `eurorack_modules`. Both saw
-little use because the hand-built Move companion's audio path was too noisy (David, 2026-11-01). **Both came back as
+**Features Move companion had and later dropped,** in its history in `eurorack_modules`. Both saw
+little use because Move companion's audio path was too noisy (David, 2026-11-01). **Both came back as
 mode 2, Chordal, on 2026-11-05** (`docs/TEENSY_MOVE.md`).
 - **Chord mode** (added in `a2007a4`; last in `842fc36^:include/teensy_move/chord_library.h` and
   `1c3eaec^:src/teensy_move/main.cpp`): one-finger chords on MIDI ch 6, Maschine-style.

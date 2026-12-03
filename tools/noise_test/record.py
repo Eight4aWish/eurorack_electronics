@@ -66,7 +66,7 @@ def main():
     if not a.control:
         print("power the rack now (within ~20 s); the module's first take starts 30 s after power-up")
     play = np.zeros((n, len(PLAY)), dtype="float32")
-    if a.gain:  # about 0.5 Vpp each (10.96 V per full scale out): safe even for the hand-built Move companion's line input
+    if a.gain:  # about 0.5 Vpp each (10.96 V per full scale out): safe even for Move companion's line input
         t = np.arange(n) / FS
         play[:, 0] = GAIN_AMP * np.sin(2 * np.pi * GAIN_HZ[0] * t)
         play[:, 1] = GAIN_AMP * np.sin(2 * np.pi * GAIN_HZ[1] * t)
