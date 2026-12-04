@@ -1,9 +1,77 @@
 # Dual Pingable LPG — pot re-range mod
 
-**Status:** rev 0.27, proposed. Not yet built, not yet measured.
+**Status:** rev 0.27, proposed. Not yet built, not yet measured. **Reviewed 2026-12-04:
+do not order parts from this note yet. See the review below.**
 **Why:** in use, very little of DEPTH's and MANUAL's travel does anything audible.
 **Source of the diagnosis:** [lpg_netlist.md](lpg_netlist.md) → "Pot re-range".
 **Bench checklist:** Phase 6 in the visualiser (`tools/visualizer/index.html`).
+
+---
+
+## Review, 2026-12-04: the fault is in the driver design, and this mod only treats part of it
+
+A re-read of the netlist against the reference schematics in `refs/` (Bergmann, White,
+AI017). Everything here is worked out from the netlist values. Nothing has been measured.
+
+**What the references do.** The op-amp drives the vactrol LEDs *inside its feedback loop*:
+output → 470R → LEDs → a node with a 3v9 zener to ground → 33K + trimmer → back to the
+inverting input. That makes LED current follow the control voltage from zero, with no
+threshold. Their depth control is a 500K from the output back to the inverting input, a
+second feedback path beside the LEDs. It is not in series with them.
+
+**What ours does.** Block 5 is an ordinary inverting summer whose output *voltage* pushes
+the LEDs through DEPTH and 470R. Block 5 calls this the canonical scheme. It isn't.
+Four things follow:
+
+1. **A dead zone, then everything at once.** No current flows until the driver output
+   passes the two LEDs' forward voltage, about 3 V. From there the LEDs go from dark to
+   about 1 mA within the next volt. So the whole gate, closed to open, sits between about
+   3 V and 4 V of a 0 to 10 V drive.
+2. **The pots are loaded.** The 4K7 summing resistors drag down the 100K MANUAL and ATTEN
+   wipers, so the drive creeps for most of the travel and shoots up at the end. Together
+   with 1, MANUAL does all its work between about 72% and 80% of its travel. ATTEN at
+   half way passes about 10% of the CV, not 50%.
+3. **DEPTH** is a series resistor on a log pot whose taper runs the wrong way for that
+   job. The diagnosis in this note stands: all the action is in the last few percent
+   before full clockwise.
+4. **The zener does not limit anything.** VD5/VD6 sit across the LED chain, which never
+   rises above about 3.9 V, so a 6v8 never conducts. The real ceiling is about 14 mA, set
+   by the op-amp's swing and the 470R, not the 7.7 mA quoted. The zener still earns its
+   place: it protects the LEDs when a negative CV swings the driver positive.
+
+**What that means for the steps below.**
+
+- **Step 3 (DEPTH rewire):** still a fair test, still reverses the knob.
+- **Step 4 (MANUAL, 10K pots or the ×10 resistor set):** moves the live band from about
+  three-quarters of the way up to about a third of the way up. It stays a narrow band,
+  roughly a tenth of the travel, because of point 1. Not worth buying pots for.
+- **Step 5 (zener swap):** does nothing. The reading it asks for will be about −3.5 V
+  whichever zener is fitted.
+
+**Two meter readings that would confirm this on the board** (channel A, DEPTH fully
+clockwise, power on):
+
+1. MANUAL at maximum. DC volts from the left vactrol socket's pin 3 (row 8, left half) to
+   ground. Expected: between −3.5 and −3.9 V. A reading near −6.8 V would mean point 4 is
+   wrong.
+2. DC volts on DA3 pin 1 (row 17, right half) while turning MANUAL up from minimum. Note
+   where the knob is at −3 V and at −4 V. Expected: about three-quarters of the way up,
+   close together, with the sound going from shut to open between them.
+
+**The drawing of rev 0.27 is also wrong.** In `layouts/lpg.json` the driver jumpers
+(`JW_P3cA`, `JW_P7cB`) still land on leg c, rows 6 and 22, which the same revision marks
+as shorted to the wiper. Built as drawn, DEPTH would be bypassed. The words in step 3
+below are right (driver to rows 4 and 20). The picture is not.
+
+**As built, from photos taken 2026-12-04:** DEPTH A is still in its original wiring (the
+driver wire lands on right edge position 6), VD5's band is at its ground end, and the
+deck has the MANUAL and ATTEN ground links where the plan puts them. The photos are not
+sharp enough to trace every joint.
+
+**Likely real fix, not yet designed:** move the LED chain into the driver's feedback
+path, as all three references do, and re-value the summing resistors so the pots are not
+loaded. Board-side parts only. It needs the LDR-against-current curve of the vactrols
+actually fitted before values are chosen.
 
 This is written for picking the board up cold, months after building it. It assumes
 nothing is remembered beyond "there is a dual LPG on an n8synth board somewhere."
