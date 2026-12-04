@@ -29,11 +29,14 @@ no unconnected item and no copper fault, every surface-mount ground pad has its 
 plane, and 54 decoupling capacitors are wired straight to their pins. Its wiring blocks and test
 points are labelled, the wiring map is in `teensy_core_midi/output/wiring_map.md`, and the JLCPCB
 files are in [`teensy_core_midi/fab/`](teensy_core_midi/fab/): **ordered 2026-10-16** (5 boards,
-2 assembled). **Those files are as built, with one known fault:** U1002, the H11L1SR2M MIDI-in
-opto, sits on `SMDIP-6_W7.62mm` pads, and the part needs the 9.53 mm ones. JLCPCB will say it
-can't place U1002 and offer to leave it off. Accept that, then solder a through-hole H11L1 onto
-the pads with its legs trimmed and bent flat, as Rev A's bring-up did (Stage 7). Rev B's files
-have the right footprint. `pico_core_midi` routes completely too (2026-10-17); its order waits on the Teensy
+2 assembled). **One fix since the order (2026-12-04):** U1002, the H11L1SR2M MIDI-in opto, was on
+`SMDIP-6_W7.62mm` pads, and the part needs the 9.53 mm ones, so JLCPCB left it off and a
+through-hole H11L1 went on by hand (bring-up Stage 7). The files now have the 9.53 mm pads, as
+Rev B's do. [`diag/reva_u1002_fix.py`](../../tools/analogue_board/diag/reva_u1002_fix.py) made
+the change on the routed board: three ground vias moved, MI_T re-routed round pin 1, and FID903
+moved 0.7 mm. KiCad's DRC matches the as-built board's (no errors, nothing unconnected, the same
+141 silkscreen and library warnings). This fixed board hasn't been made; check U1002's pin 1 in
+JLC's placement preview, as for Rev B. The files as built are at the tag `reva-as-built`. `pico_core_midi` routes completely too (2026-10-17); its order waits on the Teensy
 board's bring-up, so any Rev A lessons go into it first. The spec's §14 has every trial; the
 story is in [`docs/analogue_board_journal.md`](../../docs/analogue_board_journal.md).
 - **Schematic history:** it passed checkpoint 1 as a single board with both module footprints.

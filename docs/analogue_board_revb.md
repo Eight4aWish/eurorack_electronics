@@ -243,7 +243,8 @@ What the map changes:
 ## 5. Footprints
 
 - **U1002 (H11L1) [done, 2026-10-26].** `parts.py` now has `SMDIP-6_W9.53mm`, matching LCSC
-  C20082. On the Teensy board, JLC left it off and a through-hole H11L1 goes in by hand.
+  C20082. On the Teensy board, JLC left it off and a through-hole H11L1 goes in by hand; Rev A's
+  files have had the 9.53 mm pads too since 2026-12-04 (`diag/reva_u1002_fix.py`).
   - **Checked against LCSC's own footprint (2026-11-03,** through easyeda2kicad): its pad rows
     sit 9.34 mm apart against KiCad's 9.53 mm, and KiCad's larger pads cover LCSC's.
   - **Its rotation was the remaining fault.** LCSC draws the part with its pins in rows and

@@ -170,7 +170,10 @@ H11L1SR2M on `SMDIP-6_W7.62mm` pads, and the part is the 9.53 mm wide one. Of th
 (reselect the part, leave it off with a refund, or cancel the order), it was left off, so JLC
 placed 299 parts and 58 types. David soldered a spare through-hole H11L1 onto the pads on 30 Oct,
 its legs bent flat (bring-up Stage 7), and MIDI in passed on 1 Nov. Rev B has the corrected
-footprint ([`analogue_board_revb.md`](analogue_board_revb.md) §5).
+footprint ([`analogue_board_revb.md`](analogue_board_revb.md) §5). On 2026-12-04 Rev A's own
+files got it too, so a download of them orders cleanly: `tools/analogue_board/diag/reva_u1002_fix.py`
+widened the pads on the routed board, and moved three ground vias, MI_T's track and FID903 to
+clear them. DRC matches the as-built board. The files as ordered are at the tag `reva-as-built`.
 
 **13. The Pico board (16 to 17 Oct).** The Teensy lessons carried over:
 - no bus test points (every bus pin can be probed at the module socket);
