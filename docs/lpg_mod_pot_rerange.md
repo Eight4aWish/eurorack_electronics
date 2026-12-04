@@ -83,13 +83,65 @@ driver wire lands on right edge position 6), VD5's band is at its ground end, an
 deck has the MANUAL and ATTEN ground links where the plan puts them. The photos are not
 sharp enough to trace every joint.
 
-**Likely real fix, not yet designed:** move the LED chain into the driver's feedback
-path, as all three references do, and re-value the summing resistors so the pots are not
-loaded. Board-side parts only. It needs the LDR-against-current curve of the vactrols
-actually fitted before values are chosen.
+## Vactrol curves, measured 2026-12-04 (David)
 
-This is written for picking the board up cold, months after building it. It assumes
-nothing is remembered beyond "there is a dual LPG on an n8synth board somewhere."
+One vactrol of each kind on a breadboard: LED fed from the board's +12 V through a series
+resistor, meter on ohms across the LDR. Currents are nominal (10 V across the resistor).
+
+| LED current | Channel 1, David's own | Channel 2, commercial |
+|---|---|---|
+| dark | over range | over range |
+| 10 µA (1M) | 1M | 72K |
+| 0.1 mA (100K) | 20K | 2.89K |
+| 1 mA (10K) | 2.1K | 467 Ω |
+| 10 mA (1K) | 496 Ω | 139 Ω |
+
+Both do all their useful work far below the 13 mA the module gives them: the commercial
+one between about 1 µA and 80 µA, David's between about 10 µA and 0.5 mA. David's needs
+roughly six times the current of the commercial one for the same resistance, so the two
+channels need different drive scaling.
+
+## Proposed driver (rev 0.28, on paper, not built)
+
+The references' scheme, fitted to this board with stock values. Per channel, channel 1
+(A) positions from the layout; check them against the board before cutting anything.
+
+| # | Change | Where (channel A) |
+|---|---|---|
+| 1 | Pull the 6v8 zener VD5 | its socket, rows 8–10 left |
+| 2 | Replace the vactrol's ground wire with a **3v9 zener**, band to the ground rail | row 8 right → right rail |
+| 3 | Move R36 (10K): keep its row-16 end, take its row-17 end to row 8 right | DA3, right side |
+| 4 | Add a **1N4148** from row 17 right to row 16 right, band on row 16 | adjacent strips, underside is easiest |
+| 5 | R32: 4K7 → **100K** | MANUAL wiper → row 16 right |
+| 6 | Add **10K** from the MANUAL wiper to ground | deck pads B to A, or the board |
+| 7 | R38: 4K7 → **100K** | ATTEN wiper → row 16 right |
+| 8 | Channel 1 only: about **2K** from row 8 right to ground (two 1K in series, or a trimmer) | sets the ×6 for David's vactrols |
+
+Unchanged: R34, R29, R37, R6, the DEPTH wiring, the status LED and everything else.
+
+What each does:
+
+- **2 and 3 put the LEDs in the op-amp's feedback path.** LED current now equals the
+  current into the summing node, from zero, with no threshold. Row 8 right stops being
+  ground and becomes the feedback node.
+- **The 3v9 is the references' knee.** Below it the drive is proportional. A strike big
+  enough to pull the node past 3.9 V (gates of about 6 V and up) saturates the op-amp and
+  hits the LEDs with about 6 mA, as now.
+- **4 keeps the loop closed when the input goes negative** (negative CV, or the op-amp's
+  own offset), so the output rests near +0.6 V and the LEDs see no reverse voltage. That
+  was VD5's only real job.
+- **5 and 6 scale MANUAL to 0–77 µA** and bend the linear pot into a near-exponential
+  law. Modelled against the measured curves, the −3 dB point runs about 500 Hz at 10% of
+  the knob, 900 Hz at 25%, 1.6 kHz at 50%, 3 kHz at 75% and 7.5 kHz at maximum, on both
+  channels: about an octave per quarter turn, against under an hour of the knob now.
+- **7 makes ATTEN close to linear** and lifts the CV input's impedance from about 5K to
+  over 30K. 5 V at full ATTEN gives 50 µA.
+- **8** multiplies channel 1's LED current by 1 + 10K/2K = 6.
+- **DEPTH stays in series, so it becomes a ceiling:** it caps how far CV and strikes can
+  open the gate. Its taper still crowds the top of the knob, as in step 3 further down.
+
+If MANUAL at maximum is not bright enough, a second 100K across R32 doubles its range.
+Convert channel 1 first and listen before touching channel 2.
 
 ---
 
