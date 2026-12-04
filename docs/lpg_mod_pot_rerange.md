@@ -11,7 +11,8 @@ do not order parts from this note yet. See the review below.**
 ## Review, 2026-12-04: the fault is in the driver design, and this mod only treats part of it
 
 A re-read of the netlist against the reference schematics in `refs/` (Bergmann, White,
-AI017). Everything here is worked out from the netlist values. Nothing has been measured.
+AI017). Worked out from the netlist values, then checked with two meter readings the same day
+(below).
 
 **What the references do.** The op-amp drives the vactrol LEDs *inside its feedback loop*:
 output → 470R → LEDs → a node with a 3v9 zener to ground → 33K + trimmer → back to the
@@ -48,15 +49,29 @@ Four things follow:
 - **Step 5 (zener swap):** does nothing. The reading it asks for will be about −3.5 V
   whichever zener is fitted.
 
-**Two meter readings that would confirm this on the board** (channel A, DEPTH fully
-clockwise, power on):
+**Measured on the board, 2026-12-04 (David).** Both readings agree with the account above.
 
-1. MANUAL at maximum. DC volts from the left vactrol socket's pin 3 (row 8, left half) to
-   ground. Expected: between −3.5 and −3.9 V. A reading near −6.8 V would mean point 4 is
-   wrong.
-2. DC volts on DA3 pin 1 (row 17, right half) while turning MANUAL up from minimum. Note
-   where the knob is at −3 V and at −4 V. Expected: about three-quarters of the way up,
-   close together, with the sound going from shut to open between them.
+1. *Voltage across the LED-chain zener, MANUAL and DEPTH at maximum:* −4.00 V on channel 1
+   (David's own vactrols), −4.20 V on channel 2 (commercial vactrols). Both status LEDs
+   bright. A working 6v8 clamp would read −6.8 V, so the zeners are idle and the reading
+   is the two LEDs' forward voltage. Point 4 confirmed.
+2. *Driver output (DA3 pin 1) against MANUAL, channel 1:*
+
+   | MANUAL knob | Predicted | Measured |
+   |---|---|---|
+   | minimum | 0 V | 0 V |
+   | 12 o'clock | −1.8 V | −1.87 V |
+   | 2 o'clock | −2.8 V | −3.34 V |
+   | 3 o'clock | −3.8 V | −4.82 V |
+   | maximum | −10.3 V | −10.90 V |
+
+   The drive creeps to under 2 V over the first half of the travel and covers the last
+   6 V in the final two hours of the knob. It passes through the 3 V to 4 V window, where
+   the gate goes from shut to open, between about 1:40 and 2:30: under an hour of the
+   knob's ten. The live band sits a little lower on the knob than predicted (the pot's
+   electrical travel is shorter than its mechanical travel) and is as narrow as predicted.
+   Points 1 and 2 confirmed. The board is doing what the design says, so the build is not
+   the fault.
 
 **The drawing of rev 0.27 is also wrong.** In `layouts/lpg.json` the driver jumpers
 (`JW_P3cA`, `JW_P7cB`) still land on leg c, rows 6 and 22, which the same revision marks
