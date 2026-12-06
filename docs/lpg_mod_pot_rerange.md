@@ -1,7 +1,8 @@
 # Dual Pingable LPG — pot re-range mod
 
-**Status:** rev 0.27, proposed. Not yet built, not yet measured. **Reviewed 2026-12-04:
-do not order parts from this note yet. See the review below.**
+**Status:** rev 0.27 (the steps further down) was never built and is superseded.
+**Driver rev 0.28 is built and working on channel 1 (2026-12-06); channel 2 is still the
+original circuit.** See "Driver rev 0.28" below.
 **Why:** in use, very little of DEPTH's and MANUAL's travel does anything audible.
 **Source of the diagnosis:** [lpg_netlist.md](lpg_netlist.md) → "Pot re-range".
 **Bench checklist:** Phase 6 in the visualiser (`tools/visualizer/index.html`).
@@ -101,10 +102,12 @@ one between about 1 µA and 80 µA, David's between about 10 µA and 0.5 mA. Dav
 roughly six times the current of the commercial one for the same resistance, so the two
 channels need different drive scaling.
 
-## Proposed driver (rev 0.28, on paper, not built)
+## Driver rev 0.28: built on channel 1, 2026-12-06
 
 The references' scheme, fitted to this board with stock values. Per channel, channel 1
-(A) positions from the layout; check them against the board before cutting anything.
+(A) positions from the layout. The photos could not confirm most of them, so each was
+found on the board with a meter (which strip reads 0 Ω to DA3 pin 2, and so on) before
+anything was cut.
 
 | # | Change | Where (channel A) |
 |---|---|---|
@@ -115,7 +118,7 @@ The references' scheme, fitted to this board with stock values. Per channel, cha
 | 5 | R32: 4K7 → **100K** | MANUAL wiper → row 16 right |
 | 6 | Add **10K** from the MANUAL wiper to ground | deck pads B to A, or the board |
 | 7 | R38: 4K7 → **100K** | ATTEN wiper → row 16 right |
-| 8 | Channel 1 only: about **2K** from row 8 right to ground (two 1K in series, or a trimmer) | sets the ×6 for David's vactrols |
+| 8 | Channel 1 only: **10K** from row 8 right to ground (first built with 2K, which was too much: see below) | sets the ×2 for David's vactrols |
 
 Unchanged: R34, R29, R37, R6, the DEPTH wiring, the status LED and everything else.
 
@@ -130,18 +133,63 @@ What each does:
 - **4 keeps the loop closed when the input goes negative** (negative CV, or the op-amp's
   own offset), so the output rests near +0.6 V and the LEDs see no reverse voltage. That
   was VD5's only real job.
-- **5 and 6 scale MANUAL to 0–77 µA** and bend the linear pot into a near-exponential
-  law. Modelled against the measured curves, the −3 dB point runs about 500 Hz at 10% of
-  the knob, 900 Hz at 25%, 1.6 kHz at 50%, 3 kHz at 75% and 7.5 kHz at maximum, on both
-  channels: about an octave per quarter turn, against under an hour of the knob now.
+- **5 and 6 scale MANUAL to 0–77 µA into the summing node.** The 10K load flattens the
+  middle of the pot's law; it does nothing for the bottom few percent, where the slope is
+  the bare pot's. How the gate then spreads over the knob is set by change 8.
 - **7 makes ATTEN close to linear** and lifts the CV input's impedance from about 5K to
   over 30K. 5 V at full ATTEN gives 50 µA.
-- **8** multiplies channel 1's LED current by 1 + 10K/2K = 6.
+- **8** multiplies channel 1's LED current by 1 + 10K/R. With 10K that is ×2.
 - **DEPTH stays in series, so it becomes a ceiling:** it caps how far CV and strikes can
   open the gate. Its taper still crowds the top of the knob, as in step 3 further down.
 
-If MANUAL at maximum is not bright enough, a second 100K across R32 doubles its range.
-Convert channel 1 first and listen before touching channel 2.
+### Channel 1 as built and heard (David, 2026-12-06)
+
+Row 16 right has no free hole, so the 1N4148 stands in the row 17 hole the old feedback
+10K left and is soldered to a leg on row 16.
+
+With MANUAL near 9 o'clock and DEPTH at full: DA3 pin 2 = 0 V, pin 1 = −3.42 V, row 8
+right = −0.06 V. So the loop is closed and 6 µA is coming in from MANUAL, as designed.
+
+**The first value for change 8 was wrong.** With 2K (×6) the whole gate opened in the
+first tenth of the knob, narrower than the original fault. David's vactrol goes from shut
+to nearly open between about 5 µA and 50 µA, and ×6 put that span below 10% of the
+travel. The earlier forecast quoted only the −3 dB frequency, which hid it. The better
+measure is the level of a 1 kHz tone against the gate fully open (0 dB open, −20 dB a
+tenth, −40 dB silent), modelled from the four measured points:
+
+| MANUAL | 2K (×6) | 10K (×2) | none (×1) |
+|---|---|---|---|
+| 5% | −11 dB | −30 dB | −48 dB |
+| 10% | −6 dB | −22 dB | −37 dB |
+| 20% | −3 dB | −16 dB | −28 dB |
+| 50% | −1 dB | −8 dB | −17 dB |
+| 75% | 0 dB | −3 dB | −10 dB |
+| 100% | 0 dB | 0 dB | −1 dB |
+| −3 dB point at 100% | 7.5 kHz | 4 kHz | 2 kHz |
+
+Below 10 µA the vactrol was not measured, so the low rows of the last two columns are
+extrapolated. **With 10K fitted: "sounds fine" (David).**
+
+Side effects, both from the new topology:
+
+- **The status LED** now glows as soon as any LED current flows, because the op-amp
+  output sits near −3.4 V (two LED drops) from the first microamp. It is no longer a
+  level indicator at the low end.
+- **DEPTH** is a ceiling in series with the LEDs. It only matters to strikes, and has to
+  be nearly at full before much comes through. Its wiring and taper are unchanged.
+
+### Channel 2, still to do
+
+The same changes, mirrored (driver on DA3 pins 6 and 7, rows 15 and 16 left; LED chain's
+ground end on row 24 right). The commercial vactrols need far less current, so: no
+resistor for change 8, and about **330K** in place of 100K for changes 5 and 7. With 100K
+the model has the gate open by a fifth of the knob. Channel 2's working range is below
+25 µA and the lowest measured point is 10 µA, so these values are less certain than
+channel 1's.
+
+**Do not power the board with a channel half converted and its vactrols in.** Between
+moving the feedback 10K and fitting the 3v9 and the 1N4148, the op-amp has no feedback and
+can sit at +11 V, reverse-biasing the LEDs.
 
 ---
 
