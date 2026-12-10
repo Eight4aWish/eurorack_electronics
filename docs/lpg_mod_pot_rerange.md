@@ -102,6 +102,30 @@ one between about 1 µA and 80 µA, David's between about 10 µA and 0.5 mA. Dav
 roughly six times the current of the commercial one for the same resistance, so the two
 channels need different drive scaling.
 
+### Which vactrols these are (David, 2026-12-10)
+
+David's home-made vactrols are **numbered**, and he has at least three types, which differ
+by their LDR. **Every one has a red LED.** A table once set out which LDR is in which
+numbered vactrol. It was made during the build, in the chat that ran alongside it, and it
+is in none of this repo's files or history, nor anywhere else that was searched on
+2026-12-10: see "The lost table" below.
+
+- **Channel 1 (A): vactrols 6 and 7**, the best-matched pair of the home-made ones.
+- **Channel 2 (B):** commercial vactrols.
+
+So the "David's own" column above is one of vactrols 6 and 7 (the top-left one of channel
+A's pair, as the board sits in the photos), and the rev 0.28 values below fit that pair.
+They say nothing about the other types.
+
+**The lost table.** Searched without finding it: this repo and its whole history,
+build123d, the private repo, the Claude Code transcripts (which start in mid-September 2026;
+the build was in May), the Mac by Spotlight, and Google Drive. Not searched, because it
+cannot be reached from a Claude Code session: David's chat history on claude.ai, where the
+build chat most likely lives. If it turns up, copy the table here. If it does not, the
+numbers on the vactrols still stand, and the table can be rebuilt by measuring each one on
+the breadboard jig above at 0.1 mA and 1 mA: two readings a vactrol sort them into their
+types.
+
 ## Driver rev 0.28: built on channel 1, 2026-12-06
 
 The references' scheme, fitted to this board with stock values. Per channel, channel 1
