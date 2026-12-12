@@ -2,7 +2,7 @@
 
 **Status:** rev 0.27 (the steps further down) was never built and is superseded.
 **Driver rev 0.28 is built and working on channel 1 (2026-12-06); channel 2 is still the
-original circuit.** See "Driver rev 0.28" below.
+original circuit, with a no-desoldering plan given on 2026-12-12.** See "Driver rev 0.28" below.
 **Why:** in use, very little of DEPTH's and MANUAL's travel does anything audible.
 **Source of the diagnosis:** [lpg_netlist.md](lpg_netlist.md) → "Pot re-range".
 **Bench checklist:** Phase 6 in the visualiser (`tools/visualizer/index.html`).
@@ -208,14 +208,47 @@ Side effects, both from the new topology:
 - **DEPTH** is a ceiling in series with the LEDs. It only matters to strikes, and has to
   be nearly at full before much comes through. Its wiring and taper are unchanged.
 
-### Channel 2, still to do
+### Channel 2: the plan given 2026-12-12, not yet built
 
-The same changes, mirrored (driver on DA3 pins 6 and 7, rows 15 and 16 left; LED chain's
-ground end on row 24 right). The commercial vactrols need far less current, so: no
-resistor for change 8, and about **330K** in place of 100K for changes 5 and 7. With 100K
-the model has the gate open by a fifth of the knob. Channel 2's working range is below
-25 µA and the lowest measured point is 10 µA, so these values are less certain than
-channel 1's.
+The same circuit as channel 1, reached without desoldering: three cuts on the top side, the
+new parts soldered flat on the underside, where the strips are bare and the row numbers are
+printed. Positions were read from the photos of 2026-12-04 and each carries a meter check.
+Pictures `chB_1` to `chB_7` are in `~/Desktop/DLPG/` (not in this repo).
+
+| # | Side | What | Where | Check, power off |
+|---|---|---|---|---|
+| 1 | top | Pull the 6v8 zener VD6 | its two-pin socket, left of the left vactrol socket | |
+| 2 | top | Snip the feedback 10K's bare loop and bend the ends apart; the resistor stays, out of circuit | standing beside DA3; the loop comes down into row 16 left | 10K between DA3 pins 6 and 7 before, gone after |
+| 3 | top | Cut the short grey ground wire | from the round rail pad level with row 23 into the far end of row 24 right, under the tilted 1K | row 24 right reads 0 Ω to ground before, not after |
+| 4 | under | 1N4148 across two strips, band on row 15 | rows 16 and 15, right of the numbers | diode test: about 0.6 V with red on row 16 |
+| 5 | under | New 10K, leads sleeved | row 15 (right of the numbers) to row 24 (left of the numbers), down the centre | about 10K between the two rows |
+| 6 | under | 3v9 zener, band on the rail | far end of row 24 (left of the numbers) to a round rail pad a row up or down; the square pad level with row 24 is −12 V | diode test: about 0.7 V with red on row 24, black on ground |
+| 7 | under | 330K spliced into each of two orange wires | the wire that starts on the left-edge pad level with row 15 (MANUAL: that pad reads 0 Ω to row 15) and the one level with row 13 (CV: that pad reads about 4.7K to row 15) | |
+| 8 | deck | 10K from the MANUAL B wiper to ground | deck back, fifth row, middle column: pad B to pad D | |
+
+The two 4K7s stay in circuit in series with the 330Ks. No resistor for change 8: the
+commercial vactrols need far less current.
+
+**Why 330K.** Modelled level of a 1 kHz tone by MANUAL B position, from the commercial
+vactrol's four measured points (below 10 µA, so everything under about a third of the knob,
+is extrapolated):
+
+| MANUAL | 220K | 330K | 470K | channel 1 as built |
+|---|---|---|---|---|
+| 5% | −22 dB | −29 dB | −36 dB | −30 dB |
+| 20% | −12 dB | −17 dB | −21 dB | −16 dB |
+| 50% | −6 dB | −10 dB | −14 dB | −8 dB |
+| 100% | 0 dB | −1 dB | −1 dB | 0 dB |
+| −3 dB point at 100% | 4.1 kHz | 2.8 kHz | 1.9 kHz | 4 kHz |
+
+330K matches channel 1's spread over the knob and ends a little darker; 220K matches
+channel 1's top and opens sooner.
+
+**First power-up, vactrols still out, MANUAL B at minimum:** row 24 right should read near
+0 V. About −11 V means the zener is on the −12 V pad: power off.
+
+**Expected afterwards:** a strike flashes the LEDs at about 5 mA where the original driver
+gave about 13 mA, so channel 2's long decay (above) will probably shorten.
 
 **Do not power the board with a channel half converted and its vactrols in.** Between
 moving the feedback 10K and fitting the 3v9 and the 1N4148, the op-amp has no feedback and
