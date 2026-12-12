@@ -117,6 +117,12 @@ So the "David's own" column above is one of vactrols 6 and 7 (the top-left one o
 A's pair, as the board sits in the photos), and the rev 0.28 values below fit that pair.
 They say nothing about the other types.
 
+**Heard under strike (David, 2026-12-12):** "the decay on circuit B is very much slower"
+than on A. Not yet separated: how much is the commercial vactrols' own slower recovery, and
+how much is channel B's original driver hitting them with about 13 mA, far above the 80 µA
+where they are already fully open. Free test: bring DEPTH B down a little from full and
+listen for the ping getting shorter as well as quieter.
+
 **The lost table.** Searched without finding it: this repo and its whole history,
 build123d, the private repo, the Claude Code transcripts (which start in mid-September 2026;
 the build was in May), the Mac by Spotlight, and Google Drive. Not searched, because it
