@@ -74,6 +74,8 @@ Circuit notes, netlists, and reference material.
 
 - `public_tool_plan.md` — plan for a third-party-usable version of the placement/visualisation
   tooling, with the dual LPG and the MOD2/Melon hybrid as the two flagship examples.
+- `neuro_n6_adapter.md` — an adapter that puts an Ohm Lab Neuro N6 (STM32N6) in the analogue
+  board's Teensy or Pico socket: the pin map and what has to be settled before a layout.
 
 **Platform reference**
 
