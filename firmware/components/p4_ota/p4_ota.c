@@ -3,6 +3,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
+#include "freertos/timers.h"
 #include "esp_log.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -20,6 +21,31 @@ static const char *TAG = "p4_ota";
 static EventGroupHandle_t s_events;
 #define GOT_IP BIT0
 static char s_host[32];
+
+typedef struct { const char *ssid, *pass; } net_t;
+static const net_t NETS[] = P4_WIFI_NETWORKS;
+#define N_NETS ((int)(sizeof NETS / sizeof NETS[0]))
+static int s_net = -1, s_fails;
+static TimerHandle_t s_retry;
+
+// The next network in the list with a password, from the start of the list when first is true
+static void use_next(bool first)
+{
+    for (int k = 0; k < N_NETS; k++) {
+        int i = first ? k : (s_net + 1 + k) % N_NETS;
+        if (!NETS[i].pass[0]) continue;
+        s_net = i; s_fails = 0;
+        wifi_config_t wc = {0};
+        strlcpy((char *)wc.sta.ssid, NETS[i].ssid, sizeof wc.sta.ssid);
+        strlcpy((char *)wc.sta.password, NETS[i].pass, sizeof wc.sta.password);
+        esp_wifi_set_config(WIFI_IF_STA, &wc);
+        ESP_LOGI(TAG, "Wi-Fi: trying %s", NETS[i].ssid);
+        return;
+    }
+    ESP_LOGE(TAG, "Wi-Fi: no network in secrets.h has a password");
+}
+
+static void retry(TimerHandle_t t) { esp_wifi_connect(); }
 static char s_ip[16] = "-";
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -28,14 +54,20 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *d = data;
-        ESP_LOGW(TAG, "Wi-Fi: not connected (reason %d), trying again in 5 s", d->reason);
         xEventGroupClearBits(s_events, GOT_IP);
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        esp_wifi_connect();
+        // not found: move on at once; anything else: three tries first
+        if ((d->reason == WIFI_REASON_NO_AP_FOUND || ++s_fails >= 3) && N_NETS > 1) {
+            ESP_LOGW(TAG, "Wi-Fi: %s failed (reason %d)", NETS[s_net].ssid, d->reason);
+            use_next(false);
+        } else {
+            ESP_LOGW(TAG, "Wi-Fi: %s not connected (reason %d), trying again in 5 s", NETS[s_net].ssid, d->reason);
+        }
+        xTimerStart(s_retry, 0);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = data;
         snprintf(s_ip, sizeof s_ip, IPSTR, IP2STR(&e->ip_info.ip));
-        ESP_LOGI(TAG, "Wi-Fi: connected as %s.local, %s", s_host, s_ip);
+        s_fails = 0;
+        ESP_LOGI(TAG, "Wi-Fi: on %s as %s.local, %s", NETS[s_net].ssid, s_host, s_ip);
         xEventGroupSetBits(s_events, GOT_IP);
     }
 }
@@ -135,11 +167,11 @@ esp_err_t p4_ota_start(const char *hostname)
     if ((err = esp_wifi_init(&wcfg)) != ESP_OK) { ESP_LOGE(TAG, "Wi-Fi: the C6 did not start (%s)", esp_err_to_name(err)); return err; }
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
-    wifi_config_t wc = {0};
-    strlcpy((char *)wc.sta.ssid, P4_WIFI_SSID, sizeof wc.sta.ssid);
-    strlcpy((char *)wc.sta.password, P4_WIFI_PASS, sizeof wc.sta.password);
     esp_wifi_set_mode(WIFI_MODE_STA);
-    esp_wifi_set_config(WIFI_IF_STA, &wc);
+    // GB, as ClkLinkRec: the default world-safe setting scans channels 12 and 13 only passively
+    if ((err = esp_wifi_set_country_code("GB", false)) != ESP_OK) ESP_LOGW(TAG, "Wi-Fi: country not set (%s)", esp_err_to_name(err));
+    s_retry = xTimerCreate("wifi_retry", pdMS_TO_TICKS(5000), pdFALSE, NULL, retry);
+    use_next(true);
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
     if ((err = esp_wifi_start()) != ESP_OK) return err;
     xTaskCreate(ota_task, "p4_ota", 6144, NULL, 4, NULL);
