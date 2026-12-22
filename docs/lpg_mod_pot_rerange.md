@@ -130,9 +130,11 @@ listen for the ping getting shorter as well as quieter.
 
 **The lost table.** Searched without finding it: this repo and its whole history,
 build123d, the private repo, the Claude Code transcripts (which start in mid-September 2026;
-the build was in May), the Mac by Spotlight, and Google Drive. Not searched, because it
+the build was in May), the Mac by Spotlight, and Google Drive. Also searched on 2026-12-22: David's claude.ai
+artifacts ("vactrol", "LPG", "LDR") and Gmail. None had it. Not searched, because it
 cannot be reached from a Claude Code session: David's chat history on claude.ai, where the
-build chat most likely lives. If it turns up, copy the table here. If it does not, the
+build chat most likely lives. Two ways in: David searches his claude.ai chats for "vactrol" (May 2026), or
+exports his claude.ai data (Settings, Privacy, Export data) and the conversations file is searched here. If it turns up, copy the table here. If it does not, the
 numbers on the vactrols still stand, and the table can be rebuilt by measuring each one on
 the breadboard jig above at 0.1 mA and 1 mA: two readings a vactrol sort them into their
 types.
