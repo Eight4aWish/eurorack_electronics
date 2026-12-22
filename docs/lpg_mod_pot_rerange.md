@@ -111,7 +111,12 @@ is in none of this repo's files or history, nor anywhere else that was searched 
 2026-12-10: see "The lost table" below.
 
 - **Channel 1 (A): vactrols 6 and 7**, the best-matched pair of the home-made ones.
-- **Channel 2 (B):** commercial vactrols.
+- **Channel 2 (B):** commercial vactrols: the ones David bought are YINETTECH's "VTL5C3", a pack of four,
+  DIP-4, from Amazon UK (ASIN B0DHCHWF8B; £8.49 the pack on 2026-12-22). Sold as VTL5C3, but treat them as
+  unknown parts, not genuine VTL5C3s: the listing gives no electrical figures and makes no RoHS or cadmium
+  claim, and one buyer who measured them against a real VTL5C3 found the resistance curve "FAR from" it and
+  sent them back for a synth filter (review, 30 Nov 2025). So VTL5C3 datasheet figures don't describe
+  channel B; measure two of them on the jig below at 0.1 mA and 1 mA, as for the home-made types.
 
 So the "David's own" column above is one of vactrols 6 and 7 (the top-left one of channel
 A's pair, as the board sits in the photos), and the rev 0.28 values below fit that pair.
