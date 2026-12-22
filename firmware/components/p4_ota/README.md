@@ -18,6 +18,10 @@ flashed once over USB.
   "major version mismatch — OTA coprocessor from host"; 2.12.0 said "Upgrade co-proc to avoid RPC timeouts". Both gave
   the same result. Waveshare's factory P4 app (esp-brookesia, built 2026-06-04 with ESP-IDF 5.5.4; backup in
   `~/esp/backups/`) was built with an older host whose version isn't known.
+- **Not the region.** David's networks were on 2.4 GHz channels 1 (BAGHURST2, about -54 dBm at the bench) and 11
+  (PLUSNET-KZC3HT, -68), both inside ESP-IDF's default world-safe range (1-11). Still set
+  `esp_wifi_set_country_code("GB", false)` when this is picked up, as ClkLinkRec does: a router that moves to
+  channel 12 or 13 would otherwise be hard to join.
 - **Next, if picked up:** update the C6 to esp_hosted slave firmware matching the host (esp_hosted can do this from
   the P4 over SDIO; the C6's UART pads, IO9/GND/RXD/TXD by the USB socket, are the way back if that fails), or find
   the host version Waveshare used.
