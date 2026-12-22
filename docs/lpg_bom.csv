@@ -15,7 +15,7 @@ n,,Socket,2,2-pin DIP socket (or 2x SIP single-pin),Machined-pin,for C13/C14,Fil
 n,Switch,Socket,4,8-pin DIP socket,Standard,for DA1-DA4,Op-amp sockets (recommended),Day-one,Mouser/Tayda
 ,,,,,,,,,
 n,Amazon,Vactrol,4,VTL5C3/2 OR equivalents,Dual-LDR molded vactrol,"VC1, VC2 + 2 spares",Canonical Buchla part - 1 per channel + 2 spares (also accepts 2x single VTL5C3/9 or 2x LCR0202/0203). Bought: YINETTECH 4-pack sold as VTL5C3 (single LDR; Amazon UK B0DHCHWF8B) - in channel B; not shown to be genuine (lpg_mod_pot_rerange.md),Day-one,Pusherman / Modular Addict / Banzai (genuine); Tayda/LCSC (LCR0202/0203)
-n,Amazon,LDR pack,1,GL5506/16/28/37/39/49 variety pack,"5mm CdS photoresistors, 120pc 6-value pack",RL1-RL120 (variety),Alternative DIY vactrol path - supports swap experimentation + multiple character settings,Day-one,Amazon (e.g. AUKENIEN); AliExpress; LCSC
+n,Amazon,LDR pack,1,GL5506/16/28/37/39/49 variety pack,"5mm CdS photoresistors, 120pc 6-value pack",RL1-RL120 (variety),Alternative DIY vactrol path - supports swap experimentation + multiple character settings. Bought: AUKENIEN 120pc 6-value pack from Amazon UK (David, 2026-12-22); vactrols built from it use GL5528 (4), GL5516 (2) and GL5537 (7, incl. channel A's 6 and 7),Day-one,Amazon (e.g. AUKENIEN); AliExpress; LCSC
 ,,,,,,,,,
 y,,Resistor,4,100K,1/4W 1% metal film,"R1, R7, R13, R19",Input + CV pulldowns A/B,Day-one,Mouser/Tayda
 y,,Resistor,2,100K,1/4W 1% metal film,"R23, R26",Mix bus summing inputs (passive sum) OR R23/R26 if buffered,Day-one,Mouser/Tayda
