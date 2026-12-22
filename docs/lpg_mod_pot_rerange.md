@@ -110,7 +110,13 @@ numbered vactrol. It was made during the build, in the chat that ran alongside i
 is in none of this repo's files or history, nor anywhere else that was searched on
 2026-12-10: see "The lost table" below.
 
-- **Channel 1 (A): vactrols 6 and 7**, the best-matched pair of the home-made ones.
+**How the batch splits (David, 2026-12-22, from memory):** four vactrols share one type of
+LDR, and **6 and 7 are the best-matched pair of those four**. The other two pairs each use
+a different LDR. So there are eight home-made vactrols in three types: four, two and two.
+**The build chat held each vactrol's measured electrical characteristics**, not only its
+LDR type, so finding it would save re-measuring all eight.
+
+- **Channel 1 (A): vactrols 6 and 7**, the best-matched pair of the four that share an LDR type.
 - **Channel 2 (B):** commercial vactrols: the ones David bought are YINETTECH's "VTL5C3", a pack of four,
   DIP-4, from Amazon UK (ASIN B0DHCHWF8B; £8.49 the pack on 2026-12-22). Sold as VTL5C3, but treat them as
   unknown parts, not genuine VTL5C3s: the listing gives no electrical figures and makes no RoHS or cadmium
