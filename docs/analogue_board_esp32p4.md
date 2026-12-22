@@ -105,8 +105,10 @@ pull-ups on CS_ADC, CS_DAC and CS_POT, helps every module.
   WS2812s) all route through the GPIO matrix to our pins. 17 MHz SPI is fine.
 - Pin 30 is the chip reset (as RUN is on the Pico). Pin 37 is the regulator enable. Pin 35 is
   GPIO20, which we leave unconnected.
-- The microSD slot uses GPIO39-45; none of them reaches the header. The card goes in at the USB
-  end and is meant to stay in. Underside clearance is about 5 mm.
+- The microSD slot uses GPIO39-45; none of them reaches the header. GPIO39-44 are the card's
+  SDMMC pins; GPIO45 switches its 3.3 V through a P-channel transistor (Q1), low = on. The card goes
+  in at the USB end and is meant to stay in. Underside clearance is about 5 mm. Read and written
+  by `firmware/p4_sd_check` on 2026-12-22.
 
 ## Pin table
 

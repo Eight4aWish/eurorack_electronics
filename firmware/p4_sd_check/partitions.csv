@@ -1,0 +1,5 @@
+# The same table as p4_gesture, so flashing this check leaves the gesture app's NVS where it was
+# Name,   Type, SubType, Offset,  Size
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+factory,  app,  factory, 0x10000, 12M,
