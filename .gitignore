@@ -25,3 +25,6 @@ _autosave-*
 
 # PlatformIO build output
 .pio/
+
+# P4 Wi-Fi and OTA key (template: firmware/components/p4_ota/secrets.h.example)
+firmware/components/p4_ota/secrets.h

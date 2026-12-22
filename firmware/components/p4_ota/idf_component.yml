@@ -1,0 +1,7 @@
+dependencies:
+  idf: ">=5.4"
+  # The P4 has no radio: Wi-Fi is the board's ESP32-C6, reached over SDIO through esp_hosted
+  espressif/esp_wifi_remote: "*"
+  # 2.x: Waveshare's factory C6 firmware reports version 0.0.0, and 3.x hosts get no IP from it (2026-12-22)
+  espressif/esp_hosted: "~2.12"
+  espressif/mdns: "*"
