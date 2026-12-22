@@ -110,13 +110,18 @@ numbered vactrol. It was made during the build, in the chat that ran alongside i
 is in none of this repo's files or history, nor anywhere else that was searched on
 2026-12-10: see "The lost table" below.
 
-**How the batch splits (David, 2026-12-22, from memory):** four vactrols share one type of
-LDR, and **6 and 7 are the best-matched pair of those four**. The other two pairs each use
-a different LDR. So there are eight home-made vactrols in three types: four, two and two.
-**The build chat held each vactrol's measured electrical characteristics**, not only its
-LDR type, so finding it would save re-measuring all eight.
+**Channel A's pair is GL5537 (David, 2026-12-22, from the LDR box).** What he found:
+- **GL5528:** four used, all accounted for by two bags of built vactrols, "28" and "28 spare".
+- **GL5516:** two used, accounted for by one bag, "16".
+- **Commercial:** a bag of spares, "commercial spare".
+- **GL5537:** seven used, and one spare is in a bag. So the two in the module (6 and 7) are GL5537s:
+  every 28 and 16 is in a bag. The other four GL5537s used are unaccounted for.
 
-- **Channel 1 (A): vactrols 6 and 7**, the best-matched pair of the four that share an LDR type.
+This replaces his earlier memory of four of one type with 6 and 7 the best pair of them; the four
+of one type were probably the 28s. **The build chat held each vactrol's measured electrical
+characteristics**, not only its LDR type, so finding it would still save re-measuring them.
+
+- **Channel 1 (A): vactrols 6 and 7**, GL5537s (see below), the best-matched pair David built.
 - **Channel 2 (B):** commercial vactrols: the ones David bought are YINETTECH's "VTL5C3", a pack of four,
   DIP-4, from Amazon UK (ASIN B0DHCHWF8B; £8.49 the pack on 2026-12-22). Sold as VTL5C3, but treat them as
   unknown parts, not genuine VTL5C3s: the listing gives no electrical figures and makes no RoHS or cadmium
